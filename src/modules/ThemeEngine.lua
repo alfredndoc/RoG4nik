@@ -86,6 +86,15 @@ local ThemeRoleRegistry = setmetatable({}, { __mode = "k" })
 local ThemeGradientRoleRegistry = setmetatable({}, { __mode = "k" })
 local ThemeBaseTransparency = setmetatable({}, { __mode = "k" })
 local ThemeStrokeBase = setmetatable({}, { __mode = "k" })
+ThemeEngine.ThemeRoleRegistry = ThemeRoleRegistry
+ThemeEngine.ThemeBaseTransparency = ThemeBaseTransparency
+ThemeEngine.ThemeStrokeBase = ThemeStrokeBase
+ThemeEngine.OnThemeChangedCallbacks = {}
+function ThemeEngine.onThemeChanged(fn)
+    if type(fn) == "function" then
+        ThemeEngine.OnThemeChangedCallbacks[#ThemeEngine.OnThemeChangedCallbacks + 1] = fn
+    end
+end
 local ThemeAppearance = {
     Simple = false, Advanced = false, Transparency = 0.14, Gloss = 0.25, Gradient = true,
     GradientRotation = 90, GradientStrength = 0.18,
@@ -519,6 +528,9 @@ local function collectThemeChanges(root, oldTheme, newTheme, preserveInFlightRol
     end
 
     local function collectProperty(obj, property)
+        if property == "BackgroundColor3" and obj:GetAttribute("GlassShellBackdropActive") == true then
+            return
+        end
         stats.colorPropertiesRead += 1
         -- A bad or unsupported property name must never abort the whole theme scan.
         local ok, current = pcall(function() return obj[property] end)
@@ -661,7 +673,9 @@ local function collectThemeChanges(root, oldTheme, newTheme, preserveInFlightRol
 
     for _, obj in ipairs(root:GetDescendants()) do
         stats.descendants += 1
-        if obj:IsA("GuiObject") then
+        if obj:GetAttribute("GlassShellManaged") then
+            -- Glass Shell owns its decorative gradients, rims, and overlays.
+        elseif obj:IsA("GuiObject") then
             collectProperty(obj, "BackgroundColor3")
             collectProperty(obj, "BorderColor3")
             if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
@@ -728,20 +742,22 @@ local function interpolateThemeValue(from, to, alpha)
     return alpha >= 1 and to or from
 end
 
-local function setTheme(name)
-    if not Themes[name] then
+local function setTheme(name, overrideTable, overrideLabel)
+    local targetPreset = overrideTable or Themes[name]
+    if not targetPreset then
         debugTrace("WARN", "Unknown theme: " .. tostring(name))
         return false
     end
 
     local previousTargetName = ThemeEngine.CurrentThemeName
+    local wasCustomPalette = RuntimeDiagnostics.CustomPaletteActive == true
     local activeThemeTransition = RuntimeDiagnostics.ActiveThemeTween ~= nil
         or RuntimeDiagnostics.ActiveThemeConnection ~= nil
     debugTrace("INFO", ("Theme request · selected=%s · applied=%s · requested=%s · inFlight=%s"):format(
         tostring(previousTargetName), tostring(ThemeEngine.AppliedThemeName),
-        tostring(name), tostring(activeThemeTransition)
+        tostring(overrideLabel or name), tostring(activeThemeTransition)
     ))
-    if name == previousTargetName and activeThemeTransition then
+    if not overrideTable and not wasCustomPalette and name == previousTargetName and activeThemeTransition then
         debugTrace("INFO", "Theme request kept current transition target: " .. name)
         return true
     end
@@ -752,11 +768,15 @@ local function setTheme(name)
         or previousTargetName
     local oldTheme = {}
     for k, v in pairs(Theme) do oldTheme[k] = v end
-    for k, v in pairs(Themes[oldName]) do oldTheme[k] = v end
+    if wasCustomPalette and type(RuntimeDiagnostics.AppliedCustomPalette) == "table" then
+        for k, v in pairs(RuntimeDiagnostics.AppliedCustomPalette) do oldTheme[k] = v end
+    elseif Themes[oldName] then
+        for k, v in pairs(Themes[oldName]) do oldTheme[k] = v end
+    end
 
     local newThemeSnapshot = {}
     for k, v in pairs(Theme) do newThemeSnapshot[k] = v end
-    for k, v in pairs(Themes[name]) do newThemeSnapshot[k] = v end
+    for k, v in pairs(targetPreset) do newThemeSnapshot[k] = v end
 
     local root = playerGui:FindFirstChild("DeepSeekUI")
     if not root then
@@ -813,7 +833,7 @@ local function setTheme(name)
         ))
     end
 
-    if name == previousTargetName and name == oldName and #changes == 0
+    if not overrideTable and not wasCustomPalette and name == previousTargetName and name == oldName and #changes == 0
         and not preserveInFlightRoles then
         debugTrace("INFO", "Theme already synchronized · " .. name)
         return true
@@ -843,14 +863,24 @@ local function setTheme(name)
         RuntimeDiagnostics.ActiveThemeProgress = nil
     end
 
-    for k, v in pairs(Themes[name]) do Theme[k] = v end
-    ThemeEngine.CurrentThemeName = name
-    RuntimeDiagnostics.ThemeSaveToken += 1
-    local saveToken = RuntimeDiagnostics.ThemeSaveToken
-    -- Coalesce file writes so rapid theme changes persist only the final choice.
-    task.delay(0.15, function()
-        if RuntimeDiagnostics.ThemeSaveToken == saveToken then saveSettings() end
-    end)
+    for k, v in pairs(targetPreset) do Theme[k] = v end
+    if overrideTable then
+        RuntimeDiagnostics.CustomPaletteActive = true
+        RuntimeDiagnostics.AppliedCustomPalette = targetPreset
+    else
+        RuntimeDiagnostics.CustomPaletteActive = false
+        RuntimeDiagnostics.AppliedCustomPalette = nil
+        ThemeEngine.CurrentThemeName = name
+        RuntimeDiagnostics.ThemeSaveToken += 1
+        local saveToken = RuntimeDiagnostics.ThemeSaveToken
+        -- Coalesce file writes so rapid theme changes persist only the final choice.
+        task.delay(0.15, function()
+            if RuntimeDiagnostics.ThemeSaveToken == saveToken then saveSettings() end
+        end)
+    end
+    for _, cb in ipairs(ThemeEngine.OnThemeChangedCallbacks) do
+        task.spawn(cb, name, overrideTable ~= nil)
+    end
 
     cancelThemeColorTweens(changes)
     local overlay = RuntimeDiagnostics.ThemeTransitionOverlay
@@ -965,3 +995,9 @@ local function setTheme(name)
 end
 
 ThemeEngine.setTheme = setTheme
+function ThemeEngine.applyCustomPalette(paletteTable, label)
+    return setTheme(ThemeEngine.CurrentThemeName, paletteTable, label or "GlassShell")
+end
+function ThemeEngine.restorePresetTheme()
+    return setTheme(ThemeEngine.CurrentThemeName)
+end
