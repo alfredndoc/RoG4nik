@@ -1,74 +1,227 @@
 --============================================================
---// THEMES
+--// UNIFIED THEMES & CONTRAST DERIVATION
 --============================================================
 local Themes = {
-    Dark = {
-        Background   = Color3.fromRGB(30, 30, 36), Sidebar = Color3.fromRGB(35, 35, 43),
-        Panel = Color3.fromRGB(43, 43, 54), PanelRaised = Color3.fromRGB(49, 49, 61),
-        Hover = Color3.fromRGB(58, 58, 70), Selected = Color3.fromRGB(53, 53, 66),
-        Accent = Color3.fromRGB(78, 111, 255), AccentHover = Color3.fromRGB(102, 130, 255),
-        AccentSoft = Color3.fromRGB(43, 53, 91), PrimaryText = Color3.fromRGB(245, 245, 250),
-        MutedText = Color3.fromRGB(164, 164, 179), QuietText = Color3.fromRGB(124, 124, 142),
-        Border = Color3.fromRGB(67, 67, 81), Danger = Color3.fromRGB(235, 83, 91),
-        White = Color3.new(1, 1, 1), RightBg = Color3.fromRGB(38, 38, 46),
-        SegmentedBg = Color3.fromRGB(29, 29, 36),
+    Violet = {
+        Background   = Color3.fromRGB(20, 17, 29),
+        Sidebar      = Color3.fromRGB(26, 22, 38),
+        Panel        = Color3.fromRGB(33, 29, 46),
+        PanelRaised  = Color3.fromRGB(43, 38, 60),
+        Hover        = Color3.fromRGB(56, 49, 77),
+        Selected     = Color3.fromRGB(65, 55, 94),
+        Accent       = Color3.fromRGB(185, 162, 255),
+        AccentHover  = Color3.fromRGB(208, 190, 255),
+        AccentSoft   = Color3.fromRGB(46, 38, 74),
+        OnAccent     = Color3.fromRGB(24, 16, 44),
+        PrimaryText  = Color3.fromRGB(242, 239, 251),
+        MutedText    = Color3.fromRGB(174, 166, 199),
+        QuietText    = Color3.fromRGB(124, 115, 152),
+        Border       = Color3.fromRGB(72, 63, 102),
+        Success      = Color3.fromRGB(74, 222, 128),
+        Warning      = Color3.fromRGB(251, 191, 36),
+        Danger       = Color3.fromRGB(248, 113, 113),
+        White        = Color3.new(1, 1, 1),
+        RightBg      = Color3.fromRGB(20, 17, 29),
+        SegmentedBg  = Color3.fromRGB(25, 21, 37),
+        GradA        = Color3.fromRGB(44, 30, 76),
+        GradB        = Color3.fromRGB(20, 17, 31),
+        GradC        = Color3.fromRGB(31, 20, 54),
+        IsLight      = false,
     },
-    White = {
-        Background   = Color3.fromRGB(248, 248, 250), Sidebar = Color3.fromRGB(240, 240, 244),
-        Panel = Color3.fromRGB(254, 254, 255), PanelRaised = Color3.fromRGB(250, 250, 253),
-        Hover = Color3.fromRGB(230, 230, 236), Selected = Color3.fromRGB(226, 230, 245),
-        Accent = Color3.fromRGB(78, 111, 255), AccentHover = Color3.fromRGB(102, 130, 255),
-        AccentSoft = Color3.fromRGB(224, 232, 255), PrimaryText = Color3.fromRGB(25, 25, 35),
-        MutedText = Color3.fromRGB(90, 90, 105), QuietText = Color3.fromRGB(140, 140, 155),
-        Border = Color3.fromRGB(210, 210, 218), Danger = Color3.fromRGB(220, 60, 70),
-        White = Color3.new(1, 1, 1), RightBg = Color3.fromRGB(252, 252, 254),
-        SegmentedBg = Color3.fromRGB(232, 232, 238),
+    Midnight = {
+        Background   = Color3.fromRGB(11, 16, 28),
+        Sidebar      = Color3.fromRGB(16, 23, 40),
+        Panel        = Color3.fromRGB(21, 30, 52),
+        PanelRaised  = Color3.fromRGB(29, 40, 68),
+        Hover        = Color3.fromRGB(39, 53, 88),
+        Selected     = Color3.fromRGB(45, 62, 104),
+        Accent       = Color3.fromRGB(124, 196, 250),
+        AccentHover  = Color3.fromRGB(162, 214, 255),
+        AccentSoft   = Color3.fromRGB(26, 46, 78),
+        OnAccent     = Color3.fromRGB(8, 20, 38),
+        PrimaryText  = Color3.fromRGB(236, 242, 252),
+        MutedText    = Color3.fromRGB(154, 172, 204),
+        QuietText    = Color3.fromRGB(106, 124, 158),
+        Border       = Color3.fromRGB(48, 65, 104),
+        Success      = Color3.fromRGB(74, 222, 128),
+        Warning      = Color3.fromRGB(251, 191, 36),
+        Danger       = Color3.fromRGB(248, 113, 113),
+        White        = Color3.new(1, 1, 1),
+        RightBg      = Color3.fromRGB(11, 16, 28),
+        SegmentedBg  = Color3.fromRGB(14, 20, 36),
+        GradA        = Color3.fromRGB(24, 38, 82),
+        GradB        = Color3.fromRGB(10, 14, 27),
+        GradC        = Color3.fromRGB(18, 28, 62),
+        IsLight      = false,
     },
-    Blue = {
-        Background   = Color3.fromRGB(24, 40, 78), Sidebar = Color3.fromRGB(30, 48, 92),
-        Panel = Color3.fromRGB(38, 58, 108), PanelRaised = Color3.fromRGB(44, 66, 120),
-        Hover = Color3.fromRGB(52, 76, 135), Selected = Color3.fromRGB(58, 84, 148),
-        Accent = Color3.fromRGB(120, 168, 255), AccentHover = Color3.fromRGB(150, 190, 255),
-        AccentSoft = Color3.fromRGB(50, 82, 150), PrimaryText = Color3.fromRGB(235, 242, 255),
-        MutedText = Color3.fromRGB(160, 180, 220), QuietText = Color3.fromRGB(120, 145, 195),
-        Border = Color3.fromRGB(60, 88, 155), Danger = Color3.fromRGB(240, 100, 110),
-        White = Color3.new(1, 1, 1), RightBg = Color3.fromRGB(28, 46, 86),
-        SegmentedBg = Color3.fromRGB(20, 34, 68),
+    Amber = {
+        Background   = Color3.fromRGB(22, 18, 14),
+        Sidebar      = Color3.fromRGB(30, 24, 19),
+        Panel        = Color3.fromRGB(38, 31, 24),
+        PanelRaised  = Color3.fromRGB(49, 40, 31),
+        Hover        = Color3.fromRGB(64, 53, 41),
+        Selected     = Color3.fromRGB(76, 61, 44),
+        Accent       = Color3.fromRGB(245, 180, 84),
+        AccentHover  = Color3.fromRGB(255, 201, 120),
+        AccentSoft   = Color3.fromRGB(64, 47, 24),
+        OnAccent     = Color3.fromRGB(36, 23, 4),
+        PrimaryText  = Color3.fromRGB(248, 242, 233),
+        MutedText    = Color3.fromRGB(188, 174, 155),
+        QuietText    = Color3.fromRGB(134, 121, 106),
+        Border       = Color3.fromRGB(78, 64, 50),
+        Success      = Color3.fromRGB(74, 222, 128),
+        Warning      = Color3.fromRGB(251, 191, 36),
+        Danger       = Color3.fromRGB(248, 113, 113),
+        White        = Color3.new(1, 1, 1),
+        RightBg      = Color3.fromRGB(22, 18, 14),
+        SegmentedBg  = Color3.fromRGB(27, 22, 17),
+        GradA        = Color3.fromRGB(60, 42, 24),
+        GradB        = Color3.fromRGB(22, 18, 14),
+        GradC        = Color3.fromRGB(42, 29, 18),
+        IsLight      = false,
     },
-    MidnightBlue = {
-        Background   = Color3.fromRGB(12, 16, 32), Sidebar = Color3.fromRGB(16, 22, 44),
-        Panel = Color3.fromRGB(20, 28, 54), PanelRaised = Color3.fromRGB(26, 34, 64),
-        Hover = Color3.fromRGB(34, 44, 80), Selected = Color3.fromRGB(40, 52, 92),
-        Accent = Color3.fromRGB(90, 130, 255), AccentHover = Color3.fromRGB(120, 158, 255),
-        AccentSoft = Color3.fromRGB(32, 46, 92), PrimaryText = Color3.fromRGB(228, 235, 250),
-        MutedText = Color3.fromRGB(140, 155, 185), QuietText = Color3.fromRGB(100, 115, 150),
-        Border = Color3.fromRGB(40, 52, 88), Danger = Color3.fromRGB(235, 83, 91),
-        White = Color3.new(1, 1, 1), RightBg = Color3.fromRGB(14, 20, 40),
-        SegmentedBg = Color3.fromRGB(10, 14, 28),
+    Crimson = {
+        Background   = Color3.fromRGB(24, 17, 20),
+        Sidebar      = Color3.fromRGB(32, 23, 26),
+        Panel        = Color3.fromRGB(41, 29, 33),
+        PanelRaised  = Color3.fromRGB(52, 38, 43),
+        Hover        = Color3.fromRGB(68, 49, 55),
+        Selected     = Color3.fromRGB(82, 54, 62),
+        Accent       = Color3.fromRGB(255, 134, 142),
+        AccentHover  = Color3.fromRGB(255, 166, 172),
+        AccentSoft   = Color3.fromRGB(72, 34, 42),
+        OnAccent     = Color3.fromRGB(42, 11, 15),
+        PrimaryText  = Color3.fromRGB(250, 240, 242),
+        MutedText    = Color3.fromRGB(194, 169, 174),
+        QuietText    = Color3.fromRGB(138, 114, 120),
+        Border       = Color3.fromRGB(82, 59, 66),
+        Success      = Color3.fromRGB(74, 222, 128),
+        Warning      = Color3.fromRGB(251, 191, 36),
+        Danger       = Color3.fromRGB(255, 102, 102),
+        White        = Color3.new(1, 1, 1),
+        RightBg      = Color3.fromRGB(24, 17, 20),
+        SegmentedBg  = Color3.fromRGB(29, 20, 24),
+        GradA        = Color3.fromRGB(66, 29, 39),
+        GradB        = Color3.fromRGB(24, 17, 20),
+        GradC        = Color3.fromRGB(46, 22, 30),
+        IsLight      = false,
     },
-    Red = {
-        Background = Color3.fromRGB(28, 18, 22), Sidebar = Color3.fromRGB(38, 22, 28),
-        Panel = Color3.fromRGB(49, 27, 34), PanelRaised = Color3.fromRGB(59, 31, 40),
-        Hover = Color3.fromRGB(74, 37, 47), Selected = Color3.fromRGB(88, 39, 50),
-        Accent = Color3.fromRGB(238, 75, 94), AccentHover = Color3.fromRGB(255, 101, 116),
-        AccentSoft = Color3.fromRGB(91, 38, 51), PrimaryText = Color3.fromRGB(250, 239, 241),
-        MutedText = Color3.fromRGB(190, 157, 164), QuietText = Color3.fromRGB(139, 108, 116),
-        Border = Color3.fromRGB(88, 49, 59), Danger = Color3.fromRGB(255, 90, 90),
-        White = Color3.new(1, 1, 1), RightBg = Color3.fromRGB(34, 20, 25),
-        SegmentedBg = Color3.fromRGB(25, 16, 20),
+    Obsidian = {
+        Background   = Color3.fromRGB(11, 12, 16),
+        Sidebar      = Color3.fromRGB(16, 17, 23),
+        Panel        = Color3.fromRGB(22, 24, 31),
+        PanelRaised  = Color3.fromRGB(30, 32, 41),
+        Hover        = Color3.fromRGB(41, 44, 56),
+        Selected     = Color3.fromRGB(48, 50, 68),
+        Accent       = Color3.fromRGB(160, 145, 255),
+        AccentHover  = Color3.fromRGB(184, 172, 255),
+        AccentSoft   = Color3.fromRGB(38, 34, 66),
+        OnAccent     = Color3.fromRGB(18, 14, 40),
+        PrimaryText  = Color3.fromRGB(244, 245, 249),
+        MutedText    = Color3.fromRGB(164, 168, 180),
+        QuietText    = Color3.fromRGB(110, 114, 128),
+        Border       = Color3.fromRGB(50, 53, 66),
+        Success      = Color3.fromRGB(74, 222, 128),
+        Warning      = Color3.fromRGB(251, 191, 36),
+        Danger       = Color3.fromRGB(248, 113, 113),
+        White        = Color3.new(1, 1, 1),
+        RightBg      = Color3.fromRGB(11, 12, 16),
+        SegmentedBg  = Color3.fromRGB(15, 16, 21),
+        GradA        = Color3.fromRGB(34, 28, 58),
+        GradB        = Color3.fromRGB(10, 11, 15),
+        GradC        = Color3.fromRGB(20, 19, 36),
+        IsLight      = false,
     },
-    CursorBlack = {
-        Background = Color3.fromRGB(8, 9, 11), Sidebar = Color3.fromRGB(12, 13, 16),
-        Panel = Color3.fromRGB(19, 20, 24), PanelRaised = Color3.fromRGB(25, 26, 31),
-        Hover = Color3.fromRGB(34, 35, 41), Selected = Color3.fromRGB(39, 40, 47),
-        Accent = Color3.fromRGB(160, 145, 255), AccentHover = Color3.fromRGB(180, 168, 255),
-        AccentSoft = Color3.fromRGB(45, 40, 72), PrimaryText = Color3.fromRGB(245, 245, 248),
-        MutedText = Color3.fromRGB(165, 166, 174), QuietText = Color3.fromRGB(112, 114, 124),
-        Border = Color3.fromRGB(47, 48, 56), Danger = Color3.fromRGB(245, 86, 94),
-        White = Color3.new(1, 1, 1), RightBg = Color3.fromRGB(10, 11, 13),
-        SegmentedBg = Color3.fromRGB(15, 16, 19),
+    Alabaster = {
+        Background   = Color3.fromRGB(244, 243, 239),
+        Sidebar      = Color3.fromRGB(235, 234, 229),
+        Panel        = Color3.fromRGB(253, 253, 251),
+        PanelRaised  = Color3.fromRGB(247, 246, 242),
+        Hover        = Color3.fromRGB(224, 223, 217),
+        Selected     = Color3.fromRGB(218, 226, 248),
+        Accent       = Color3.fromRGB(52, 97, 242),
+        AccentHover  = Color3.fromRGB(38, 80, 218),
+        AccentSoft   = Color3.fromRGB(223, 232, 255),
+        OnAccent     = Color3.new(1, 1, 1),
+        PrimaryText  = Color3.fromRGB(22, 26, 36),
+        MutedText    = Color3.fromRGB(84, 92, 108),
+        QuietText    = Color3.fromRGB(128, 136, 152),
+        Border       = Color3.fromRGB(206, 205, 198),
+        Success      = Color3.fromRGB(22, 163, 74),
+        Warning      = Color3.fromRGB(202, 138, 4),
+        Danger       = Color3.fromRGB(214, 52, 62),
+        White        = Color3.new(1, 1, 1),
+        RightBg      = Color3.fromRGB(244, 243, 239),
+        SegmentedBg  = Color3.fromRGB(228, 227, 221),
+        GradA        = Color3.fromRGB(226, 234, 255),
+        GradB        = Color3.fromRGB(245, 244, 240),
+        GradC        = Color3.fromRGB(219, 228, 248),
+        IsLight      = true,
     },
 }
 
-local themeOrder = { "Dark", "White", "Blue", "MidnightBlue", "Red", "CursorBlack" }
-local themeDisplayNames = { Dark = "Dark", White = "White", Blue = "Blue", MidnightBlue = "Midnight", Red = "Red", CursorBlack = "Cursor Black" }
+local themeOrder = { "Violet", "Midnight", "Amber", "Crimson", "Obsidian", "Alabaster" }
+local themeDisplayNames = {
+    Violet    = "Obsidian Violet",
+    Midnight  = "Midnight Frost",
+    Amber     = "Ember Amber",
+    Crimson   = "Crimson Velvet",
+    Obsidian  = "Obsidian Stealth",
+    Alabaster = "Alabaster Frost",
+}
+
+local LEGACY_THEME_MAP = {
+    Dark         = "Violet",
+    White        = "Alabaster",
+    Blue         = "Midnight",
+    MidnightBlue = "Midnight",
+    Red          = "Crimson",
+    CursorBlack  = "Obsidian",
+    Purple       = "Violet",
+}
+
+local function resolveThemeName(name)
+    if Themes[name] then return name end
+    if LEGACY_THEME_MAP[name] and Themes[LEGACY_THEME_MAP[name]] then
+        return LEGACY_THEME_MAP[name]
+    end
+    return "Violet"
+end
+
+local function deriveHighContrastPalette(basePreset)
+    local out = {}
+    for k, v in pairs(basePreset) do out[k] = v end
+    if basePreset.IsLight then
+        out.Background   = Color3.fromRGB(248, 248, 245)
+        out.RightBg      = out.Background
+        out.Sidebar      = Color3.fromRGB(236, 236, 231)
+        out.Panel        = Color3.fromRGB(255, 255, 255)
+        out.PanelRaised  = Color3.fromRGB(244, 244, 240)
+        out.PrimaryText  = Color3.fromRGB(9, 11, 16)
+        out.MutedText    = Color3.fromRGB(36, 42, 54)
+        out.QuietText    = Color3.fromRGB(64, 72, 88)
+        out.Border       = Color3.fromRGB(72, 78, 94)
+        out.Accent       = Color3.fromRGB(29, 72, 224)
+        out.AccentHover  = Color3.fromRGB(20, 56, 188)
+        out.OnAccent     = Color3.new(1, 1, 1)
+    else
+        local black = Color3.new(0, 0, 0)
+        local white = Color3.new(1, 1, 1)
+        out.Background   = basePreset.Background:Lerp(black, 0.35)
+        out.RightBg      = out.Background
+        out.Sidebar      = basePreset.Sidebar:Lerp(black, 0.28)
+        out.Panel        = basePreset.Panel:Lerp(black, 0.16)
+        out.PanelRaised  = basePreset.PanelRaised:Lerp(white, 0.06)
+        out.SegmentedBg  = basePreset.SegmentedBg:Lerp(black, 0.3)
+        out.PrimaryText  = white
+        out.MutedText    = white:Lerp(out.Background, 0.16)
+        out.QuietText    = white:Lerp(out.Background, 0.28)
+        out.Border       = basePreset.Border:Lerp(white, 0.42)
+        out.Accent       = basePreset.Accent:Lerp(white, 0.18)
+        out.AccentHover  = basePreset.AccentHover:Lerp(white, 0.24)
+        out.Danger       = Color3.fromRGB(255, 128, 128)
+        out.Success      = Color3.fromRGB(110, 242, 158)
+        out.Warning      = Color3.fromRGB(255, 212, 82)
+    end
+    return out
+end

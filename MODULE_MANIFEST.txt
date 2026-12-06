@@ -1,25 +1,17 @@
-
-
 ### Module responsibilities
 
-- **Themes.lua** — preset palettes, theme order, and display names only.
-- **ThemeEngine.lua** — owns `ThemeEngine.CurrentThemeName`, mutable `Theme`, `RuntimeDiagnostics`, `ThemeDebug`, `pathOf`, `debugTrace`, color-role registry/resolution, transitions, appearance styling, `applyThemePreset`, and shared UI helpers.
-- **SystemPrompt.lua** — hidden system prompt and prompt builder.
-- **Sandbox.lua** — sandbox, script library, and workspace inspector.
-- **SettingsView.lua** — settings UI.
-- **Markdown.lua** — Markdown and code rendering.
-- **Messages.lua** — message/conversation UI.
-- **AIRequest.lua** — AI HTTP request and tool loop.
-- **GlassShell.lua** — optional experimental Glass UI Shell v2 mode (`UIRefs.GlassShell`), providing animated 3-stop backdrop gradients, rotating luminous border edge, frosted glass surfaces/rims, `UIShadow` drag lift & inertia, ambient mark motion, responsive scaling, and toast notifications.
-- **Sandbox.lua** exposes `duckduckgoInstantAnswer(query)` as a bounded, read-only DuckDuckGo Instant Answer lookup; it is not general web search.
-- **SystemPrompt.lua** documents the helper, empty-result limitations, attribution, and untrusted-result handling.
+- **Themes.lua** — Unified color presets (`Violet`, `Midnight`, `Amber`, `Crimson`, `Obsidian`, `Alabaster`), legacy preset migration (`resolveThemeName`), and `deriveHighContrastPalette`.
+- **ThemeEngine.lua** — Unified theme, surface, icon, and accessibility engine: owns `ThemeEngine.CurrentThemeName`, `Theme` tokens (`BuilderSans` / `RobotoMono`), `registerSurface` / `refreshAllSurfaces` (handling Glass Transparency vs. Solid Opaque mode with identical tokens and layout), `ThemeEngine.Icons` (pure geometric vector icon builder with zero external `rbxassetid`s), `GuiService.PreferredTextSize` & manual text scaling, `ReducedMotion` support, gamepad `SelectionImageObject`, and `ThemeEngine.Notify` toasts.
+- **SystemPrompt.lua** — Hidden system prompt and prompt builder.
+- **Sandbox.lua** — Sandbox executor (`runInSandbox`), script library (`listHubScripts`, `readHubScript`, `saveHubScript`, `editHubScript`, `editHubScriptLine`, `runHubScript`, `deleteHubScript`), workspace inspector, `remember`, and `duckduckgoInstantAnswer`.
+- **SettingsView.lua** — Unified 3-tab settings view (**AI**, **Appearance**, **Accessibility**), including Glass Shell Transparency toggle, theme swatch grid, text scaling (`Auto` / `85%` / `100%` / `115%` / `130%`), High-Contrast mode, Reduced Motion, keyboard/gamepad guide, and runtime diagnostics.
+- **Markdown.lua** — Theme-adaptive Lua syntax highlighting, copyable/runnable code blocks, collapsible reasoning panels, and RichText tables/lists/quotes.
+- **Messages.lua** — Upgraded chat bubbles (`user`, `assistant`, `tool`, `error`), `HH:MM` timestamps, channel/role/model pills, copy message action, quick-filter pills (`All`, `Chat`, `Tools`, `Errors`), live search, mute notifications toggle, smooth `CanvasGroup` fade-in, and smart auto-scroll with jump-to-latest pill.
+- **AIRequest.lua** — AI HTTP request transport, SSE streaming preview, retry policy, context compaction, and `[EXECUTE]`/`[INSPECT]` tool loop.
 
 ### Key behavior and features
 
-- `saveSettings` is forward-declared before `ThemeEngine` and assigned later; `loadSettings` sets `ThemeEngine.CurrentThemeName` and calls `applyThemePreset`.
-- Settings are split into **AI Settings** and **Theme Settings** tabs, each independently scrollable.
-- Appearance has independent **Simple** and **Advanced** modes, both off by default. Simple applies restrained glass; Advanced exposes glass/gradient toggles, transparency, gloss, gradient direction/strength, and HSV start/end pickers. Theme preferences persist.
-- Theme Settings includes an **Experimental** section with a **Glass Shell UI** toggle (off by default) and palette selector (**Auto**, **Purple**, **Amber**, **Red**), persisted via `ExperimentalGlassShell` and `GlassShellPalette`.
-- Added **Red** and **Cursor Black** theme presets.
-- Theme updates include dynamically recolored descendants; warnings only appear for registered roles missing from a preset. Large theme changes use a lightweight transition overlay, small changes use per-property interpolation, and the overlay is explicitly hidden after switching.
-- Window dragging preserves scale-based position, applies pointer deltas, and snaps to the final target on release.
+- `GlassShell.lua` has been deleted and merged directly into the core shell (`Core.lua` + `ThemeEngine.lua` + `Themes.lua`).
+- Turning off **Glass Shell Transparency** in **Settings > Appearance** switches every surface (`MainFrame`, `LeftPane`, panels, popups, bubbles, toasts) to solid opaque surfaces using the exact same theme tokens, concentric radii, and layout.
+- Responsive layout adapts between a resizable desktop split workbench (`>= 680px`) and a compact mobile slide-over drawer + top icon tab strip (`< 680px`).
+- All interactive controls use `.Activated`, `Selectable = true`, and a custom themed focus ring for mouse, touch, and gamepad parity.
