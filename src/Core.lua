@@ -63,6 +63,8 @@ local AI = {
     ThemeGradientStrength = 0.18,
     ThemeGradientStartRGB = "255, 255, 255",
     ThemeGradientEndRGB = "224, 228, 240",
+    ExperimentalGlassShell = false,
+    GlassShellPalette = "Auto",
     RequestActive = false,
     CancelRequest = false,
 }
@@ -116,6 +118,10 @@ local function loadSettings()
                 if type(d.ThemeGradientStrength) == "number" then AI.ThemeGradientStrength = math.clamp(d.ThemeGradientStrength, 0, 1) end
                 if type(d.ThemeGradientStartRGB) == "string" then AI.ThemeGradientStartRGB = d.ThemeGradientStartRGB end
                 if type(d.ThemeGradientEndRGB) == "string" then AI.ThemeGradientEndRGB = d.ThemeGradientEndRGB end
+                if type(d.ExperimentalGlassShell) == "boolean" then AI.ExperimentalGlassShell = d.ExperimentalGlassShell end
+                if type(d.GlassShellPalette) == "string" and ({ Auto = true, Purple = true, Amber = true, Red = true })[d.GlassShellPalette] then
+                    AI.GlassShellPalette = d.GlassShellPalette
+                end
                 if d.Theme and Themes[d.Theme] then
                     ThemeEngine.CurrentThemeName = d.Theme
                     ThemeEngine.applyThemePreset(d.Theme)
@@ -146,6 +152,8 @@ saveSettings = function()
                 ThemeGradient = AI.ThemeGradient, ThemeGradientRotation = AI.ThemeGradientRotation,
                 ThemeGradientStrength = AI.ThemeGradientStrength,
                 ThemeGradientStartRGB = AI.ThemeGradientStartRGB, ThemeGradientEndRGB = AI.ThemeGradientEndRGB,
+                ExperimentalGlassShell = AI.ExperimentalGlassShell,
+                GlassShellPalette = AI.GlassShellPalette,
             }))
         end
     end)
@@ -255,11 +263,20 @@ UIRefs.DividerLine = create("Frame", {
 local sidebarWidth = UIRefs.SIDEBAR_START
 local function setSidebarWidth(width)
     sidebarWidth = math.clamp(width, UIRefs.SIDEBAR_MIN, UIRefs.SIDEBAR_MAX)
-    UIRefs.LeftPane.Size = UDim2.new(0, sidebarWidth, 1, 0)
+    if AI.ExperimentalGlassShell and UIRefs.GlassShell and UIRefs.GlassShell.Active then
+        local inset = (UIRefs.WindowState and UIRefs.WindowState.state == "minimized") and 8 or 10
+        UIRefs.LeftPane.Position = UDim2.fromOffset(inset, inset)
+        UIRefs.LeftPane.Size = UDim2.new(0, sidebarWidth - inset, 1, -inset * 2)
+    else
+        UIRefs.LeftPane.Position = UDim2.fromOffset(0, 0)
+        UIRefs.LeftPane.Size = UDim2.new(0, sidebarWidth, 1, 0)
+    end
     UIRefs.DividerHitbox.Position = UDim2.new(0, sidebarWidth - UIRefs.DIVIDER_WIDTH / 2, 0, 0)
     UIRefs.RightPane.Position = UDim2.new(0, sidebarWidth + 1, 0, 0)
     UIRefs.RightPane.Size = UDim2.new(1, -(sidebarWidth + 1), 1, 0)
 end
+UIRefs.SetSidebarWidth = setSidebarWidth
+UIRefs.GetSidebarWidth = function() return sidebarWidth end
 
 --============================================================
 --// SIDEBAR HEADER
@@ -1569,6 +1586,9 @@ UIRefs.WindowState.setState = function(newState)
             Position = UDim2.fromOffset(16, 16),
         }, 0.22)
     end
+    if UIRefs.GlassShell and UIRefs.GlassShell.OnWindowStateChanged then
+        UIRefs.GlassShell.OnWindowStateChanged(newState)
+    end
 end
 
 UIRefs.MinBtn.MouseButton1Click:Connect(function() UIRefs.WindowState.setState(UIRefs.WindowState.state == "minimized" and "normal" or "minimized") end)
@@ -1667,6 +1687,9 @@ RuntimeDiagnostics.BeginMainWindowDrag = function(input, fromTitleRegion)
     RuntimeDiagnostics.DragTargetPos = UIRefs.MainFrame.Position
     RuntimeDiagnostics.Dragging = true
     RuntimeDiagnostics.DragPointerType = inputType
+    if UIRefs.GlassShell and UIRefs.GlassShell.OnDragBegin then
+        UIRefs.GlassShell.OnDragBegin()
+    end
 end
 
 -- The title region bypasses surface hit-testing; the global path covers the
@@ -1692,6 +1715,9 @@ UIRefs.UserInputService.InputChanged:Connect(function(input)
     if not matching then return end
     local delta = pointer - RuntimeDiagnostics.DragStartPointer
     if delta.Magnitude < 6 then return end
+    if UIRefs.GlassShell and UIRefs.GlassShell.OnDragMove then
+        UIRefs.GlassShell.OnDragMove()
+    end
     local vp = viewportSize()
     local frameSize = UIRefs.MainFrame.AbsoluteSize
     local startAbsolute = RuntimeDiagnostics.DragStartAbsolute
@@ -1708,7 +1734,10 @@ UIRefs.UserInputService.InputEnded:Connect(function(input)
     local it = input.UserInputType
     if it == Enum.UserInputType.MouseButton1 or it == Enum.UserInputType.Touch then
         if RuntimeDiagnostics.Dragging then
-            UIRefs.MainFrame.Position = RuntimeDiagnostics.DragTargetPos
+            local handledByGlass = UIRefs.GlassShell and UIRefs.GlassShell.OnDragEnd and UIRefs.GlassShell.OnDragEnd()
+            if not handledByGlass then
+                UIRefs.MainFrame.Position = RuntimeDiagnostics.DragTargetPos
+            end
             RuntimeDiagnostics.Dragging = false
             RuntimeDiagnostics.DragPointerType = nil
         end
@@ -1720,11 +1749,13 @@ UIRefs.UserInputService.InputEnded:Connect(function(input)
 end)
 
 UIRefs.RunService.RenderStepped:Connect(function(dt)
-    if RuntimeDiagnostics.Dragging then
+    if RuntimeDiagnostics.Dragging and not (UIRefs.GlassShell and UIRefs.GlassShell.IsDragActive and UIRefs.GlassShell.IsDragActive()) then
         local alpha = math.min(dt * 15, 1)
         UIRefs.MainFrame.Position = UIRefs.MainFrame.Position:Lerp(RuntimeDiagnostics.DragTargetPos, alpha)
     end
 end)
+
+--[[GITHUB_MODULE:GlassShell.lua]]
 
 --============================================================
 --// INITIAL STATE
@@ -1750,6 +1781,9 @@ else
 end
 setActiveTab("Scripts")
 UIRefs.ScriptUI.refreshCards()
+if AI.ExperimentalGlassShell and UIRefs.GlassShell then
+    UIRefs.GlassShell.SetEnabled(true, true)
+end
 debugTrace("INFO", "UI boot complete · theme=" .. ThemeEngine.CurrentThemeName ..
     " · provider=" .. AI.Provider .. " · model=" .. AI.Model ..
     " · autoExec=" .. tostring(AI.AutoExecute))
