@@ -717,6 +717,7 @@ local function addThinkingIndicator()
         ZIndex = 5,
     }, track)
     ThemeEngine.registerRole(sweep, "BackgroundColor3", "Accent")
+    sweep.Visible = not (type(AI) == "table" and AI.HighContrast == true)
     create("UIGradient", {
         Transparency = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 1),
@@ -761,15 +762,13 @@ local function addThinkingIndicator()
         while running and row.Parent do
             local now = os.clock()
             timerLbl.Text = ("%.1fs"):format(now - startedAt)
-            if fixedStatus then
-                statusLabel.Text = fixedStatus
-            else
-                if now - lastPhrase >= 2.4 then
-                    lastPhrase = now
-                    phraseIndex = phraseIndex % #phrases + 1
-                end
-                statusLabel.Text = phrases[phraseIndex]
+            if not fixedStatus and now - lastPhrase >= 2.4 then
+                lastPhrase = now
+                phraseIndex = phraseIndex % #phrases + 1
             end
+            -- Only write when the text changes; most ticks leave the phrase as it was.
+            local statusText = fixedStatus or phrases[phraseIndex]
+            if statusLabel.Text ~= statusText then statusLabel.Text = statusText end
             task.wait(0.1)
         end
         cleanup()

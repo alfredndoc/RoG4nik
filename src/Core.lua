@@ -15,6 +15,9 @@ local GuiService = game:GetService("GuiService")
 local player = UIRefs.Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+-- Every global connection the shell creates is recorded here so the X button can release them all.
+UIRefs.ShellConnections = {}
+
 --[[GITHUB_MODULE:Themes.lua]]
 
 local saveSettings
@@ -363,7 +366,7 @@ do
 
     function UIRefs.StartAmbientMotion()
         UIRefs.StopAmbientMotion()
-        if ThemeEngine.isReducedMotion() or not AI.GlassTransparency then return end
+        if ThemeEngine.isReducedMotion() or not ThemeEngine.isGlassTransparent() then return end
         if not UIRefs.ScreenGui.Enabled then return end
         if UIRefs.WindowState and UIRefs.WindowState.state == "minimized" then return end
 
@@ -406,14 +409,18 @@ do
         ThemeEngine.setTheme(ThemeEngine.CurrentThemeName, true)
         ThemeEngine.refreshAllSurfaces()
         ThemeEngine.refreshTextScaling()
-        if AI.GlassTransparency and not ThemeEngine.isReducedMotion() then
+        if ThemeEngine.isGlassTransparent() and not ThemeEngine.isReducedMotion() then
             UIRefs.StartAmbientMotion()
         else
             UIRefs.StopAmbientMotion()
         end
+        -- High Contrast drops the blurred shadow and the header accent gradient.
+        local highContrastOn = AI.HighContrast == true
+        local accentGradient = UIRefs.HeaderAccent and UIRefs.HeaderAccent:FindFirstChildOfClass("UIGradient")
+        if accentGradient then accentGradient.Enabled = not highContrastOn end
         if UIRefs.MainShadow then
             pcall(function()
-                UIRefs.MainShadow.Transparency = AI.GlassTransparency and 0.48 or 0.65
+                UIRefs.MainShadow.Transparency = highContrastOn and 1 or (ThemeEngine.isGlassTransparent() and 0.48 or 0.65)
             end)
         end
     end
@@ -2007,7 +2014,7 @@ local function refreshConversationStyles()
     for id, row in pairs(conversationRows) do
         local selected = id == selectedConversationId
         row.BackgroundColor3 = selected and Theme.Selected or Theme.Hover
-        row.BackgroundTransparency = selected and (AI.GlassTransparency and 0.25 or 0) or 1
+        row.BackgroundTransparency = selected and (ThemeEngine.isGlassTransparent() and 0.25 or 0) or 1
         local sb = row:FindFirstChild("SelectConversationButton")
         local titleLabel = sb and sb:FindFirstChild("ConversationTitle")
         if titleLabel then
@@ -2318,7 +2325,7 @@ do
             updateFromPointer(input.Position.X)
         end
     end)
-    UIRefs.UserInputService.InputEnded:Connect(function(input)
+    UIRefs.ShellConnections.sliderEnded = UIRefs.UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             local was = sliderDragging
             sliderDragging = false
@@ -2787,8 +2794,13 @@ UIRefs.MaxBtn.Activated:Connect(function()
     UIRefs.WindowState.setState(UIRefs.WindowState.state == "maximized" and "normal" or "maximized")
 end)
 UIRefs.CloseBtn.Activated:Connect(function()
-    UIRefs.ScreenGui.Enabled = false
+    -- X exits the hub: stop motion, release every global connection, then destroy the UI.
     UIRefs.StopAmbientMotion()
+    for key, conn in pairs(UIRefs.ShellConnections) do
+        conn:Disconnect()
+        UIRefs.ShellConnections[key] = nil
+    end
+    if UIRefs.ScreenGui then UIRefs.ScreenGui:Destroy() end
 end)
 
 -- Divider resize
@@ -2887,7 +2899,7 @@ do
     end
 
     UIRefs.TitleGroup.InputBegan:Connect(function(input) beginDrag(input, true) end)
-    UIRefs.UserInputService.InputBegan:Connect(function(input, gp)
+    UIRefs.ShellConnections.inputBegan = UIRefs.UserInputService.InputBegan:Connect(function(input, gp)
         beginDrag(input, false)
         if gp then return end
         if UIRefs.UserInputService:GetFocusedTextBox() then return end
@@ -2941,6 +2953,7 @@ do
             end
             if not ThemeEngine.isReducedMotion() and not sm.dragConn then
                 sm.dragConn = UIRefs.RunService.RenderStepped:Connect(stepDrag)
+                UIRefs.ShellConnections.drag = sm.dragConn
             end
         end
         local vp = viewportSize()
@@ -2958,7 +2971,7 @@ do
         end
     end)
 
-    UIRefs.UserInputService.InputEnded:Connect(function(input)
+    UIRefs.ShellConnections.dragEnded = UIRefs.UserInputService.InputEnded:Connect(function(input)
         local it = input.UserInputType
         if it == Enum.UserInputType.MouseButton1 or it == Enum.UserInputType.Touch then
             if RuntimeDiagnostics.Dragging then
@@ -2968,7 +2981,7 @@ do
                     sm.dragActive = false
                     if UIRefs.MainShadow then
                         pcall(function()
-                            tween(UIRefs.MainShadow, { Offset = UDim2.fromOffset(0, 8), Transparency = AI.GlassTransparency and 0.48 or 0.65 }, 0.20)
+                            tween(UIRefs.MainShadow, { Offset = UDim2.fromOffset(0, 8), Transparency = AI.HighContrast and 1 or (ThemeEngine.isGlassTransparent() and 0.48 or 0.65) }, 0.20)
                         end)
                     end
                     if not ThemeEngine.isReducedMotion() then
@@ -2999,7 +3012,7 @@ end
 
 -- Live OS accessibility listeners
 pcall(function()
-    GuiService:GetPropertyChangedSignal("PreferredTextSize"):Connect(function()
+    UIRefs.ShellConnections.textSize = GuiService:GetPropertyChangedSignal("PreferredTextSize"):Connect(function()
         if AI.TextScaleMode == "Auto" then ThemeEngine.refreshTextScaling() end
     end)
     GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()

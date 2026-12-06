@@ -737,7 +737,7 @@ if composerInputBox then
     composerInputBox.Focused:Connect(function()
         if UIRefs.InputStroke then tween(UIRefs.InputStroke, { Color = Theme.Accent, Transparency = 0 }, 0.16) end
     end)
-    UIRefs.UserInputService.InputBegan:Connect(function(input)
+    UIRefs.ShellConnections.composerSend = UIRefs.UserInputService.InputBegan:Connect(function(input)
         local isReturn = input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter
         local shiftDown = UIRefs.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
             or UIRefs.UserInputService:IsKeyDown(Enum.KeyCode.RightShift)

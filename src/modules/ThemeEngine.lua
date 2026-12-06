@@ -348,6 +348,8 @@ ThemeEngine.viewportSize = viewportSize
 --// UNIFIED GLASS & SOLID SURFACE ENGINE
 --============================================================
 local function isGlassTransparent()
+    -- High Contrast always renders flat, opaque base colors: no glass, gradients, or blur.
+    if type(AI) == "table" and AI.HighContrast == true then return false end
     return type(AI) ~= "table" or AI.GlassTransparency ~= false
 end
 ThemeEngine.isGlassTransparent = isGlassTransparent
