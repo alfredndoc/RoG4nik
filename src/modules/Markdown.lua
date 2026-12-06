@@ -560,6 +560,7 @@ function RichFormatter.addLabel(parent, text, order, opts)
         TextColor3 = opts.color or Theme.PrimaryText,
         Font = opts.font or Theme.Font,
         TextSize = opts.size or 13,
+        LineHeight = opts.lineHeight or 1.12,
         TextWrapped = true,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Top,

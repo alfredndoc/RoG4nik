@@ -133,6 +133,43 @@ local function makeSenderSpine(row, side, shouldAnimate)
     return spine
 end
 
+-- Adaptive bubble sizing: bubbles hug their text up to a share of the chat width, and re-fit when the window resizes.
+local bubbleFitRegistry = setmetatable({}, { __mode = "k" })
+local bubbleFitConnected = false
+
+local function chatRowWidth()
+    local cd = UIRefs.ChatDisplay
+    local scale = (UIRefs.RootScale and UIRefs.RootScale.Scale) or 1
+    local w = cd and cd.AbsoluteSize.X or 0
+    if w < 120 then return 480 end
+    return math.max(180, math.floor((w - cd.ScrollBarThickness) / math.max(scale, 0.05)) - 10)
+end
+
+local function registerBubbleFit(inst, fn)
+    bubbleFitRegistry[inst] = fn
+    fn(chatRowWidth())
+    if bubbleFitConnected or not UIRefs.ChatDisplay then return end
+    bubbleFitConnected = true
+    UIRefs.ChatDisplay:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        local w = chatRowWidth()
+        for obj, refit in pairs(bubbleFitRegistry) do
+            if obj.Parent then
+                refit(w)
+            else
+                bubbleFitRegistry[obj] = nil
+            end
+        end
+    end)
+end
+
+-- Widest unwrapped line of the text at the given size, or nil if it cannot be measured.
+local function measureNaturalWidth(text, size)
+    local ok, bounds = pcall(function()
+        return game:GetService("TextService"):GetTextSize(text, size, Theme.Font, Vector2.new(10000, 10000))
+    end)
+    return ok and bounds and bounds.X or nil
+end
+
 local function addMessageBubble(text, role, saveToHistory, reasoning, modelName, toolKind, toolSuccess, targetConversationOverride, timestampOverride)
     role = role or "user"
     text = tostring(text or "")
@@ -333,8 +370,8 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
             Name = "Bubble",
             AnchorPoint = Vector2.new(1, 0),
             Position = UDim2.new(1, 0, 0, 0),
-            Size = UDim2.new(0.80, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.new(0, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.XY,
             BackgroundColor3 = Theme.AccentSoft,
             BorderSizePixel = 0,
             ZIndex = 3,
@@ -342,11 +379,17 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
         corner(bubble, 18)
         ThemeEngine.registerSurface(bubble, "bubbleUser", { withRimGradient = true })
         padding(bubble, 18, 20, 12, 13)
-        create("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, bubble)
+        create("UIListLayout", {
+            Padding = UDim.new(0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        }, bubble)
+        create("UISizeConstraint", { MinSize = Vector2.new(96, 0) }, bubble)
         makeSenderSpine(row, "right", saveToHistory ~= false)
 
         local meta = create("Frame", {
-            Size = UDim2.new(1, 0, 0, 16),
+            Size = UDim2.new(0, 0, 0, 16),
+            AutomaticSize = Enum.AutomaticSize.X,
             BackgroundTransparency = 1,
             LayoutOrder = 1,
             ZIndex = 4,
@@ -361,10 +404,10 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
         makeTimestampLabel(meta, ts, 1)
         makeTagPill(meta, "YOU", "PanelRaised", "Accent", 2)
 
-        create("TextLabel", {
+        local userText = create("TextLabel", {
             Name = "MessageText",
-            Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.new(0, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.XY,
             BackgroundTransparency = 1,
             Text = text,
             TextColor3 = Theme.PrimaryText,
@@ -377,12 +420,23 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
             LayoutOrder = 2,
             ZIndex = 4,
         }, bubble)
+        local userTextLimit = create("UISizeConstraint", { MaxSize = Vector2.new(360, math.huge) }, userText)
+        registerBubbleFit(bubble, function(rowW)
+            -- 80% of the row, minus the bubble's horizontal padding (18 + 20)
+            userTextLimit.MaxSize = Vector2.new(math.max(120, math.floor(rowW * 0.8) - 38), math.huge)
+        end)
         animateMessageEntrance(row, bubble, saveToHistory ~= false)
     else
         row:SetAttribute("MessageCategory", "chat")
+        -- Short, plain replies get a bubble that fits their text; code, tables, headings and long answers use the wide layout.
+        local hasReasoning = reasoning ~= nil and reasoning ~= ""
+        local isPlainReply = not hasReasoning and #text <= 600
+            and not text:find("```", 1, true)
+            and not text:find("^%s*[|#]") and not text:find("\n%s*[|#]")
+        local naturalWidth = isPlainReply and measureNaturalWidth(text, 13) or nil
         local wrapper = create("CanvasGroup", {
             Name = "Bubble",
-            Size = UDim2.new(0.96, 0, 0, 0),
+            Size = naturalWidth and UDim2.fromOffset(300, 0) or UDim2.new(0.96, 0, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = Theme.Panel,
             BorderSizePixel = 0,
@@ -390,6 +444,13 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
         }, row)
         corner(wrapper, 18)
         ThemeEngine.registerSurface(wrapper, "bubbleBot", { withRimGradient = true })
+        if naturalWidth then
+            registerBubbleFit(wrapper, function(rowW)
+                -- text + horizontal padding (20 + 18) + slack, never narrower than the header needs, never wider than 96% of the row
+                local want = math.max(264, math.ceil(naturalWidth) + 46)
+                wrapper.Size = UDim2.fromOffset(math.min(want, math.floor(rowW * 0.96)), 0)
+            end)
+        end
         padding(wrapper, 20, 18, 12, 14)
         create("UIListLayout", { Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder }, wrapper)
         makeSenderSpine(row, "left", saveToHistory ~= false)
@@ -478,8 +539,35 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
             LayoutOrder = 3,
             ZIndex = 4,
         }, wrapper)
-        create("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder }, msgContainer)
+        create("UIListLayout", { Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder }, msgContainer)
         renderMarkdown(text, msgContainer, 1)
+
+        -- Footer chips: only for longer replies or replies with code, so short answers stay clean.
+        local wordCount = 0
+        for _ in text:gmatch("%S+") do wordCount = wordCount + 1 end
+        local fenceCount = 0
+        for _ in text:gmatch("```") do fenceCount = fenceCount + 1 end
+        local snippetCount = math.floor(fenceCount / 2)
+        if wordCount >= 30 or snippetCount > 0 then
+            local footer = create("Frame", {
+                Name = "BubbleFooter",
+                Size = UDim2.new(1, 0, 0, 18),
+                BackgroundTransparency = 1,
+                LayoutOrder = 4,
+                ZIndex = 4,
+            }, wrapper)
+            create("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal,
+                VerticalAlignment = Enum.VerticalAlignment.Center,
+                Padding = UDim.new(0, 6),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+            }, footer)
+            if snippetCount > 0 then
+                makeTagPill(footer, snippetCount .. (snippetCount == 1 and " SNIPPET" or " SNIPPETS"), "AccentSoft", "Accent", 1)
+            end
+            makeTagPill(footer, wordCount .. " WORDS", "SegmentedBg", "MutedText", 2)
+            makeTagPill(footer, "~" .. math.ceil(#text / 4) .. " TOK", "SegmentedBg", "MutedText", 3)
+        end
         animateMessageEntrance(row, wrapper, saveToHistory ~= false)
     end
 
@@ -517,6 +605,8 @@ end
 
 local function addThinkingIndicator()
     messageOrder = messageOrder + 1
+    local reduced = ThemeEngine.isReducedMotion()
+    local startedAt = os.clock()
     local row = create("Frame", {
         Name = "MessageRow",
         Size = UDim2.new(1, 0, 0, 0),
@@ -528,7 +618,8 @@ local function addThinkingIndicator()
     row:SetAttribute("MessageCategory", "chat")
 
     local wrapper = create("Frame", {
-        Size = UDim2.new(0.96, 0, 0, 0),
+        Name = "ThinkingBubble",
+        Size = UDim2.fromOffset(300, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = Theme.Panel,
         BorderSizePixel = 0,
@@ -536,61 +627,159 @@ local function addThinkingIndicator()
     }, row)
     corner(wrapper, 18)
     ThemeEngine.registerSurface(wrapper, "bubbleBot", { withRimGradient = false })
-    padding(wrapper, 20, 18, 11, 12)
-    create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, wrapper)
+    padding(wrapper, 20, 18, 12, 14)
+    create("UIListLayout", { Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder }, wrapper)
     makeSenderSpine(row, "left", false)
+    registerBubbleFit(wrapper, function(rowW)
+        wrapper.Size = UDim2.fromOffset(math.min(300, math.floor(rowW * 0.96)), 0)
+    end)
 
-    local headerRow = create("Frame", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 4 }, wrapper)
+    -- Header: badge + model + live elapsed timer
+    local headerRow = create("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 4 }, wrapper)
     create("UIListLayout", {
         FillDirection = Enum.FillDirection.Horizontal,
         VerticalAlignment = Enum.VerticalAlignment.Center,
         Padding = UDim.new(0, 7),
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, headerRow)
-    local badge = create("Frame", { Size = UDim2.fromOffset(18, 18), BackgroundColor3 = Theme.AccentSoft, BorderSizePixel = 0, LayoutOrder = 1, ZIndex = 5 }, headerRow)
-    corner(badge, 5)
-    ThemeEngine.Icons.build("hub", badge, { size = 12, colorRole = "Accent", zIndex = 6 })
-    create("TextLabel", {
-        Size = UDim2.new(1, -28, 0, 18), BackgroundTransparency = 1,
+    local badge = create("Frame", { Size = UDim2.fromOffset(20, 20), BackgroundColor3 = Theme.AccentSoft, BorderSizePixel = 0, LayoutOrder = 1, ZIndex = 5 }, headerRow)
+    corner(badge, 6)
+    ThemeEngine.Icons.build("hub", badge, { size = 13, colorRole = "Accent", zIndex = 6 })
+    local modelLbl = create("TextLabel", {
+        Size = UDim2.new(0, 60, 0, 18), BackgroundTransparency = 1,
         Text = "AERO · " .. (AI.Model or "…"), TextColor3 = Theme.MutedText,
         Font = Theme.FontCode, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 2, ZIndex = 5,
     }, headerRow)
+    create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }, modelLbl)
+    local timerLbl = create("TextLabel", {
+        Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+        Text = "0.0s", TextColor3 = Theme.QuietText, Font = Theme.FontCode, TextSize = 10,
+        LayoutOrder = 3, ZIndex = 5,
+    }, headerRow)
 
-    local label = create("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundTransparency = 1,
-        Text = "Thinking",
-        TextColor3 = Theme.MutedText,
-        Font = Theme.Font,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        LayoutOrder = 2,
+    -- Status row: bouncing dots + rotating status text
+    local statusRow = create("Frame", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = 2, ZIndex = 4 }, wrapper)
+    create("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 9),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, statusRow)
+    local dotsHolder = create("Frame", { Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 5 }, statusRow)
+    create("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 4),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, dotsHolder)
+    local dots = {}
+    for i = 1, 3 do
+        -- Each dot sits in a static cell so the list layout never fights the bounce tween.
+        local cell = create("Frame", { Size = UDim2.fromOffset(8, 20), BackgroundTransparency = 1, LayoutOrder = i, ZIndex = 5 }, dotsHolder)
+        local dot = create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            Size = UDim2.fromOffset(7, 7),
+            BackgroundColor3 = Theme.Accent,
+            BackgroundTransparency = reduced and 0.35 or 0.7,
+            BorderSizePixel = 0,
+            ZIndex = 6,
+        }, cell)
+        corner(dot, 4)
+        ThemeEngine.registerRole(dot, "BackgroundColor3", "Accent")
+        dots[i] = dot
+    end
+    local statusLabel = create("TextLabel", {
+        Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+        Text = "Thinking", TextColor3 = Theme.MutedText, Font = Theme.Font, TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, ZIndex = 5,
+    }, statusRow)
+
+    -- Shimmer bar: a soft highlight sweeps across a thin track
+    local track = create("Frame", {
+        Name = "ShimmerTrack",
+        Size = UDim2.new(1, 0, 0, 3),
+        BackgroundColor3 = Theme.SegmentedBg,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        LayoutOrder = 3,
         ZIndex = 4,
     }, wrapper)
+    corner(track, 2)
+    ThemeEngine.registerRole(track, "BackgroundColor3", "SegmentedBg")
+    local sweep = create("Frame", {
+        Size = reduced and UDim2.fromScale(1, 1) or UDim2.new(0.38, 0, 1, 0),
+        Position = reduced and UDim2.new(0, 0, 0, 0) or UDim2.new(-0.4, 0, 0, 0),
+        BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = reduced and 0.6 or 0.1,
+        BorderSizePixel = 0,
+        ZIndex = 5,
+    }, track)
+    ThemeEngine.registerRole(sweep, "BackgroundColor3", "Accent")
+    create("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, sweep)
 
     chatHasContent = true
     if UIRefs.EmptyChatLabel then UIRefs.EmptyChatLabel.Visible = false end
     scrollChatToBottom()
-    local dots, running, fixedStatus = 0, true, nil
-    task.spawn(function()
-        while running do
-            if fixedStatus then
-                label.Text = fixedStatus
-            else
-                dots = (dots + 1) % 4
-                label.Text = "Thinking" .. string.rep(".", dots)
-            end
-            task.wait(0.35)
+
+    local phrases = { "Thinking", "Reading the context", "Working it out", "Drafting a reply" }
+    local running, fixedStatus, phraseIndex = true, nil, 1
+    local tweens = {}
+    local function cleanup()
+        running = false
+        for _, tw in ipairs(tweens) do pcall(function() tw:Cancel() end) end
+        table.clear(tweens)
+    end
+
+    if not reduced then
+        for i, dot in ipairs(dots) do
+            task.delay((i - 1) * 0.16, function()
+                if not running or not dot.Parent then return end
+                local tw = TweenService:Create(dot,
+                    TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+                    { Position = UDim2.new(0.5, 0, 0.5, -4), BackgroundTransparency = 0 })
+                tweens[#tweens + 1] = tw
+                tw:Play()
+            end)
         end
+        local sweepTween = TweenService:Create(sweep,
+            TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+            { Position = UDim2.new(1.02, 0, 0, 0) })
+        tweens[#tweens + 1] = sweepTween
+        sweepTween:Play()
+    end
+
+    task.spawn(function()
+        local lastPhrase = os.clock()
+        while running and row.Parent do
+            local now = os.clock()
+            timerLbl.Text = ("%.1fs"):format(now - startedAt)
+            if fixedStatus then
+                statusLabel.Text = fixedStatus
+            else
+                if now - lastPhrase >= 2.4 then
+                    lastPhrase = now
+                    phraseIndex = phraseIndex % #phrases + 1
+                end
+                statusLabel.Text = phrases[phraseIndex]
+            end
+            task.wait(0.1)
+        end
+        cleanup()
     end)
     return {
         row = row,
-        stop = function() running = false end,
+        stop = cleanup,
         setText = function(value)
             fixedStatus = tostring(value)
-            if label and label.Parent then label.Text = fixedStatus end
+            if statusLabel and statusLabel.Parent then statusLabel.Text = fixedStatus end
         end,
     }
 end

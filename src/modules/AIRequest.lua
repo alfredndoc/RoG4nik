@@ -47,10 +47,11 @@ AI.AppendStreamPreview = function(delta)
             Name = "StreamingPreview", Size = UDim2.new(0.96, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, ZIndex = 3,
         }, AI.StreamPreviewRow)
-        corner(previewCard, 14)
-        ThemeEngine.registerSurface(previewCard, "card", { withRimGradient = true })
-        padding(previewCard, 14, 14, 10, 11)
-        create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, previewCard)
+        corner(previewCard, 18)
+        ThemeEngine.registerSurface(previewCard, "bubbleBot", { withRimGradient = true })
+        padding(previewCard, 20, 18, 12, 14)
+        create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, previewCard)
+        makeSenderSpine(AI.StreamPreviewRow, "left", false)
         create("TextLabel", {
             Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
             Text = "AERO · STREAMING", TextColor3 = Theme.Accent,
