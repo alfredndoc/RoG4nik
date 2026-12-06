@@ -296,6 +296,31 @@ UIRefs.ThemeTransitionOverlay = create("Frame", {
 corner(UIRefs.ThemeTransitionOverlay, ThemeEngine.RADIUS.xl)
 RuntimeDiagnostics.ThemeTransitionOverlay = UIRefs.ThemeTransitionOverlay
 
+-- HUD corner ticks: four small accent brackets that sit in the shell margin (decorative, never interactive)
+do
+    local arm, inset, thick = 9, 6, 2
+    for _, c in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+        local ax, ay = c[1], c[2]
+        local ox = ax == 0 and inset or -inset
+        local oy = ay == 0 and inset or -inset
+        for _, size in ipairs({ UDim2.fromOffset(arm, thick), UDim2.fromOffset(thick, arm) }) do
+            local tick = create("Frame", {
+                Name = "HudTick",
+                AnchorPoint = Vector2.new(ax, ay),
+                Position = UDim2.new(ax, ox, ay, oy),
+                Size = size,
+                BackgroundColor3 = Theme.Accent,
+                BackgroundTransparency = 0.45,
+                BorderSizePixel = 0,
+                Active = false,
+                ZIndex = 40,
+            }, UIRefs.MainFrame)
+            pcall(function() tick.Interactable = false end)
+            ThemeEngine.registerRole(tick, "BackgroundColor3", "Accent")
+        end
+    end
+end
+
 --============================================================
 --// SHELL MOTION, RESPONSIVE SCALING & AMBIENT ENGINE
 --============================================================
@@ -328,6 +353,9 @@ do
             pcall(function() tw:Cancel() end)
         end
         table.clear(shellState.ambient)
+        if UIRefs.StatusDot and UIRefs.StatusDot.Parent then
+            UIRefs.StatusDot.BackgroundTransparency = 0
+        end
         if shellState.brandDiamond and shellState.brandDiamond.Parent then
             shellState.brandDiamond.Rotation = 45
         end
@@ -353,6 +381,14 @@ do
                 UIRefs.EdgeGradient,
                 TweenInfo.new(10, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
                 { Rotation = 360 }
+            )
+        end
+        if UIRefs.StatusDot and UIRefs.StatusDot.Parent then
+            UIRefs.StatusDot.BackgroundTransparency = 0
+            shellState.ambient[#shellState.ambient + 1] = TweenService:Create(
+                UIRefs.StatusDot,
+                TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+                { BackgroundTransparency = 0.6 }
             )
         end
         if shellState.brandDiamond and shellState.brandDiamond.Parent then
@@ -838,6 +874,25 @@ create("Frame", {
     ZIndex = 8,
 }, UIRefs.Content)
 
+-- Accent segment that fades out along the header hairline
+UIRefs.HeaderAccent = create("Frame", {
+    Name = "HeaderAccent",
+    Position = UDim2.new(0, 0, 0, UIRefs.RIGHT_HEADER_HEIGHT - 2),
+    Size = UDim2.fromOffset(96, 2),
+    BackgroundColor3 = Theme.Accent,
+    BorderSizePixel = 0,
+    Active = false,
+    ZIndex = 9,
+}, UIRefs.Content)
+corner(UIRefs.HeaderAccent, 1)
+ThemeEngine.registerRole(UIRefs.HeaderAccent, "BackgroundColor3", "Accent")
+create("UIGradient", {
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.1),
+        NumberSequenceKeypoint.new(1, 1),
+    }),
+}, UIRefs.HeaderAccent)
+
 UIRefs.HeaderLayout = create("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
     VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -913,13 +968,70 @@ UIRefs.ChatSub = create("TextLabel", {
     ZIndex = 9,
 }, UIRefs.TitleGroup)
 
+-- Live status pill: link state (API key present?) + local clock. Hidden in the compact layout.
+UIRefs.StatusCluster = create("Frame", {
+    Name = "StatusCluster",
+    Size = UDim2.fromOffset(0, 24),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundColor3 = Theme.PanelRaised,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    LayoutOrder = 4,
+    ZIndex = 9,
+}, UIRefs.RightHeader)
+corner(UIRefs.StatusCluster, 12)
+ThemeEngine.registerSurface(UIRefs.StatusCluster, "pill", { withRimGradient = false })
+padding(UIRefs.StatusCluster, 10, 11, 0, 0)
+create("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, UIRefs.StatusCluster)
+UIRefs.StatusDot = create("Frame", {
+    Name = "StatusDot",
+    Size = UDim2.fromOffset(7, 7),
+    BackgroundColor3 = Theme.Success,
+    BorderSizePixel = 0,
+    LayoutOrder = 1,
+    ZIndex = 10,
+}, UIRefs.StatusCluster)
+corner(UIRefs.StatusDot, 4)
+UIRefs.StatusLabel = create("TextLabel", {
+    Name = "StatusLabel",
+    Size = UDim2.fromOffset(0, 24),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundTransparency = 1,
+    Text = "LINKED · --:--",
+    TextColor3 = Theme.MutedText,
+    Font = Theme.FontCode,
+    TextSize = 10,
+    LayoutOrder = 2,
+    ZIndex = 10,
+}, UIRefs.StatusCluster)
+
+function UIRefs.RefreshStatusCluster()
+    if not UIRefs.StatusLabel or not UIRefs.StatusLabel.Parent then return end
+    local linked = type(AI.ApiKey) == "string" and AI.ApiKey ~= ""
+    local okTime, clock = pcall(os.date, "%H:%M")
+    UIRefs.StatusLabel.Text = (linked and "LINKED" or "NO KEY") .. " · " .. ((okTime and type(clock) == "string") and clock or "--:--")
+    UIRefs.StatusDot.BackgroundColor3 = linked and Theme.Success or Theme.Warning
+end
+UIRefs.RefreshStatusCluster()
+task.spawn(function()
+    while UIRefs.StatusLabel and UIRefs.StatusLabel.Parent do
+        task.wait(5)
+        UIRefs.RefreshStatusCluster()
+    end
+end)
+
 UIRefs.CompactTabs = create("Frame", {
     Name = "CompactTabs",
     Size = UDim2.fromOffset(102, 30),
     BackgroundColor3 = Theme.SegmentedBg,
     BorderSizePixel = 0,
     Visible = false,
-    LayoutOrder = 4,
+    LayoutOrder = 5,
     ZIndex = 9,
 }, UIRefs.RightHeader)
 corner(UIRefs.CompactTabs, 8)
@@ -936,7 +1048,7 @@ UIRefs.WindowControls = create("Frame", {
     Name = "WindowControls",
     Size = UDim2.fromOffset(102, 30),
     BackgroundTransparency = 1,
-    LayoutOrder = 5,
+    LayoutOrder = 6,
     ZIndex = 9,
 }, UIRefs.RightHeader)
 create("UIListLayout", {
@@ -1054,10 +1166,27 @@ padding(UIRefs.ChatSearchBox, 8, 8, 0, 0)
 ThemeEngine.registerSurface(UIRefs.ChatSearchBox, "card", { withRimGradient = false })
 create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }, UIRefs.ChatSearchBox)
 
+UIRefs.ChatCountPill = create("TextLabel", {
+    Name = "ChatCountPill",
+    Size = UDim2.fromOffset(0, 24),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundColor3 = Theme.SegmentedBg,
+    BorderSizePixel = 0,
+    Text = "0 msgs",
+    TextColor3 = Theme.MutedText,
+    Font = Theme.FontCode,
+    TextSize = 10,
+    LayoutOrder = 3,
+    ZIndex = 7,
+}, UIRefs.ChatFilterBar)
+corner(UIRefs.ChatCountPill, 12)
+padding(UIRefs.ChatCountPill, 10, 10, 0, 0)
+ThemeEngine.registerSurface(UIRefs.ChatCountPill, "segmented", { withRimGradient = false })
+
 UIRefs.ChatMuteBtn = ThemeEngine.createIconButton(UIRefs.ChatFilterBar, {
     name = "ChatMuteButton",
     icon = AI.ChatMuteNotifications and "mute" or "bell",
-    size = 28, iconSize = 14, order = 3, zIndex = 8,
+    size = 28, iconSize = 14, order = 4, zIndex = 8,
     iconRole = AI.ChatMuteNotifications and "Danger" or "MutedText",
 })
 
@@ -1073,8 +1202,28 @@ UIRefs.ChatDisplay = create("ScrollingFrame", {
     ZIndex = 3,
 }, UIRefs.ChatStage)
 ThemeEngine.styleScrollBar(UIRefs.ChatDisplay)
-create("UIListLayout", { Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }, UIRefs.ChatDisplay)
+create("UIListLayout", { Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }, UIRefs.ChatDisplay)
 padding(UIRefs.ChatDisplay, 2, 8, 6, 12)
+
+do
+    local recountQueued = false
+    local function recount()
+        recountQueued = false
+        if not UIRefs.ChatCountPill or not UIRefs.ChatCountPill.Parent then return end
+        local n = 0
+        for _, child in ipairs(UIRefs.ChatDisplay:GetChildren()) do
+            if child.Name == "MessageRow" and child:GetAttribute("SearchText") ~= nil then n = n + 1 end
+        end
+        UIRefs.ChatCountPill.Text = tostring(n) .. (n == 1 and " msg" or " msgs")
+    end
+    local function queueRecount()
+        if recountQueued then return end
+        recountQueued = true
+        task.defer(recount)
+    end
+    UIRefs.ChatDisplay.ChildAdded:Connect(queueRecount)
+    UIRefs.ChatDisplay.ChildRemoved:Connect(queueRecount)
+end
 
 UIRefs.EmptyChatLabel = create("TextLabel", {
     Name = "EmptyState",
@@ -2485,6 +2634,7 @@ setActiveTab = function(name)
     if UIRefs.ChatSub then
         UIRefs.ChatSub.Text = (name == "Scripts" and "Script library") or (name == "Chat" and (AI.Provider .. " · " .. AI.Model)) or "Code workspace"
     end
+    if UIRefs.RefreshStatusCluster then UIRefs.RefreshStatusCluster() end
     if UIRefs.ShellMotion.compact then setDrawerOpen(false) end
     AI.UpdateUIForTab(name)
 end
@@ -2560,6 +2710,7 @@ local function updateResponsiveLayout()
     if isCompact then
         UIRefs.MobileDrawerBtn.Visible = true
         UIRefs.CompactTabs.Visible = true
+        UIRefs.StatusCluster.Visible = false
         UIRefs.NavButtons.Visible = false
         UIRefs.DividerHitbox.Visible = false
         UIRefs.RightPane.Position = UDim2.fromOffset(0, 0)
@@ -2574,6 +2725,7 @@ local function updateResponsiveLayout()
     else
         UIRefs.MobileDrawerBtn.Visible = false
         UIRefs.CompactTabs.Visible = false
+        UIRefs.StatusCluster.Visible = true
         UIRefs.NavButtons.Visible = true
         UIRefs.ShellMotion.drawerOpen = false
         setSidebarWidth(sidebarWidth)

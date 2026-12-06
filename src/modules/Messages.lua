@@ -108,6 +108,31 @@ local function animateMessageEntrance(row, card, shouldAnimate)
     tween(scale, { Scale = 1 }, 0.20, Enum.EasingStyle.Quart)
 end
 
+-- Slim accent "spine" on the sender's side of a bubble: right edge for the user, left edge for the assistant.
+-- Lives on the row (not inside the bubble) so the bubble's UIListLayout never owns it.
+local function makeSenderSpine(row, side, shouldAnimate)
+    local isRight = side == "right"
+    local spine = create("Frame", {
+        Name = "SenderSpine",
+        AnchorPoint = Vector2.new(isRight and 1 or 0, 0),
+        Position = UDim2.new(isRight and 1 or 0, isRight and -8 or 8, 0, 14),
+        Size = UDim2.new(0, 3, 1, -28),
+        BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = 0.3,
+        BorderSizePixel = 0,
+        Active = false,
+        ZIndex = 6,
+    }, row)
+    corner(spine, 2)
+    ThemeEngine.registerRole(spine, "BackgroundColor3", "Accent")
+    pcall(function() spine.Interactable = false end)
+    if shouldAnimate and not ThemeEngine.isReducedMotion() then
+        spine.BackgroundTransparency = 1
+        tween(spine, { BackgroundTransparency = 0.3 }, 0.3, Enum.EasingStyle.Quart)
+    end
+    return spine
+end
+
 local function addMessageBubble(text, role, saveToHistory, reasoning, modelName, toolKind, toolSuccess, targetConversationOverride, timestampOverride)
     role = role or "user"
     text = tostring(text or "")
@@ -308,16 +333,17 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
             Name = "Bubble",
             AnchorPoint = Vector2.new(1, 0),
             Position = UDim2.new(1, 0, 0, 0),
-            Size = UDim2.new(0.82, 0, 0, 0),
+            Size = UDim2.new(0.80, 0, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = Theme.AccentSoft,
             BorderSizePixel = 0,
             ZIndex = 3,
         }, row)
-        corner(bubble, 14)
+        corner(bubble, 18)
         ThemeEngine.registerSurface(bubble, "bubbleUser", { withRimGradient = true })
-        padding(bubble, 14, 14, 10, 11)
-        create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, bubble)
+        padding(bubble, 18, 20, 12, 13)
+        create("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, bubble)
+        makeSenderSpine(row, "right", saveToHistory ~= false)
 
         local meta = create("Frame", {
             Size = UDim2.new(1, 0, 0, 16),
@@ -343,7 +369,8 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
             Text = text,
             TextColor3 = Theme.PrimaryText,
             Font = Theme.Font,
-            TextSize = 13,
+            TextSize = 14,
+            LineHeight = 1.14,
             TextWrapped = true,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextYAlignment = Enum.TextYAlignment.Top,
@@ -361,18 +388,29 @@ local function addMessageBubble(text, role, saveToHistory, reasoning, modelName,
             BorderSizePixel = 0,
             ZIndex = 3,
         }, row)
-        corner(wrapper, 14)
-        ThemeEngine.registerSurface(wrapper, "card", { withRimGradient = true })
-        padding(wrapper, 14, 14, 11, 12)
-        create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, wrapper)
+        corner(wrapper, 18)
+        ThemeEngine.registerSurface(wrapper, "bubbleBot", { withRimGradient = true })
+        padding(wrapper, 20, 18, 12, 14)
+        create("UIListLayout", { Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder }, wrapper)
+        makeSenderSpine(row, "left", saveToHistory ~= false)
 
         local model = modelName or AI.Model or "assistant"
         local headerRow = create("Frame", {
             Size = UDim2.new(1, 0, 0, 24),
             BackgroundTransparency = 1,
+            LayoutOrder = 0,
+            ZIndex = 4,
+        }, wrapper)
+        local headerRule = create("Frame", {
+            Name = "HeaderRule",
+            Size = UDim2.new(1, 0, 0, 1),
+            BackgroundColor3 = Theme.Border,
+            BackgroundTransparency = 0.82,
+            BorderSizePixel = 0,
             LayoutOrder = 1,
             ZIndex = 4,
         }, wrapper)
+        ThemeEngine.registerRole(headerRule, "BackgroundColor3", "Border")
         create("UIListLayout", {
             FillDirection = Enum.FillDirection.Horizontal,
             VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -496,10 +534,11 @@ local function addThinkingIndicator()
         BorderSizePixel = 0,
         ZIndex = 3,
     }, row)
-    corner(wrapper, 14)
-    ThemeEngine.registerSurface(wrapper, "card", { withRimGradient = false })
-    padding(wrapper, 14, 14, 10, 10)
+    corner(wrapper, 18)
+    ThemeEngine.registerSurface(wrapper, "bubbleBot", { withRimGradient = false })
+    padding(wrapper, 20, 18, 11, 12)
     create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, wrapper)
+    makeSenderSpine(row, "left", false)
 
     local headerRow = create("Frame", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 4 }, wrapper)
     create("UIListLayout", {

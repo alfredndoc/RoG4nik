@@ -382,8 +382,12 @@ local SURFACE_SPECS = {
         rimGlassDark = 0.85, rimGlassLight = 0.58, rimSolid = 0.35,
     },
     bubbleUser = {
-        glassTrans = 0.18, solidTrans = 0, role = "AccentSoft",
-        rimGlassDark = 0.55, rimGlassLight = 0.42, rimSolid = 0.32, rimRole = "Accent",
+        glassTrans = 0.12, solidTrans = 0, role = "AccentSoft",
+        rimGlassDark = 0.36, rimGlassLight = 0.28, rimSolid = 0.22, rimRole = "Accent",
+    },
+    bubbleBot = {
+        glassTrans = 0.20, solidTrans = 0, role = "Panel",
+        rimGlassDark = 0.78, rimGlassLight = 0.54, rimSolid = 0.30,
     },
 }
 
