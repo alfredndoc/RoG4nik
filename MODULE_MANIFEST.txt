@@ -1,6 +1,6 @@
 ### Module responsibilities
 
-- **Themes.lua** — Unified color presets (`Violet`, `Midnight`, `Amber`, `Crimson`, `Obsidian`, `Alabaster`), legacy preset migration (`resolveThemeName`), and `deriveHighContrastPalette`.
+- **Themes.lua** — Unified color presets (`Violet`, `Midnight`, `Amber`, `Crimson`, `Obsidian`, `Alabaster`), legacy preset migration (`resolveThemeName`), and High-Contrast switching to flat solid surfaces.
 - **ThemeEngine.lua** — Unified theme, surface, icon, and accessibility engine: owns `ThemeEngine.CurrentThemeName`, `Theme` tokens (`BuilderSans` / `RobotoMono`), `registerSurface` / `refreshAllSurfaces` (handling Glass Transparency vs. Solid Opaque mode with identical tokens and layout), `ThemeEngine.Icons` (pure geometric vector icon builder with zero external `rbxassetid`s), `GuiService.PreferredTextSize` & manual text scaling, `ReducedMotion` support, gamepad `SelectionImageObject`, and `ThemeEngine.Notify` toasts.
 - **SystemPrompt.lua** — Hidden system prompt and prompt builder.
 - **Sandbox.lua** — Sandbox executor (`runInSandbox`), script library (`listHubScripts`, `readHubScript`, `saveHubScript`, `editHubScript`, `editHubScriptLine`, `runHubScript`, `deleteHubScript`), workspace inspector, `remember`, and `duckduckgoInstantAnswer`.

@@ -84,7 +84,8 @@ function ThemeEngine.applyThemePreset(name, highContrast)
     local resolved = resolveThemeName(name)
     local base = Themes[resolved]
     if not base then return false end
-    local effective = highContrast and deriveHighContrastPalette(base) or base
+    -- High Contrast keeps the standard palette; its flat, solid look comes from isGlassTransparent().
+    local effective = base
     for key, value in pairs(effective) do
         Theme[key] = value
     end
@@ -397,13 +398,12 @@ local function applySurfaceInstance(obj, specMeta)
     if not obj or not obj.Parent then return end
     local spec = SURFACE_SPECS[specMeta.tier] or SURFACE_SPECS.card
     local glass = isGlassTransparent()
-    local highContrast = type(AI) == "table" and AI.HighContrast == true
     local role = specMeta.roleOverride or spec.role
 
     if specMeta.tier == "root" then
         if glass then
             obj.BackgroundColor3 = Color3.new(1, 1, 1)
-            obj.BackgroundTransparency = highContrast and 0.03 or spec.glassTrans
+            obj.BackgroundTransparency = spec.glassTrans
         else
             obj.BackgroundColor3 = Theme[role] or Theme.Background
             obj.BackgroundTransparency = 0
@@ -423,7 +423,7 @@ local function applySurfaceInstance(obj, specMeta)
         if specMeta.hiddenWhenIdle then
             -- Surfaces that start transparent until hovered/selected only switch color role
         else
-            obj.BackgroundTransparency = glass and (highContrast and math.max(0.06, spec.glassTrans - 0.14) or spec.glassTrans) or spec.solidTrans
+            obj.BackgroundTransparency = glass and spec.glassTrans or spec.solidTrans
         end
     end
 
@@ -432,7 +432,7 @@ local function applySurfaceInstance(obj, specMeta)
         if spec.rimRole then
             st.Color = Theme[spec.rimRole] or Theme.Accent
             registerRole(st, "Color", spec.rimRole)
-        elseif glass and not highContrast then
+        elseif glass then
             st.Color = Theme.IsLight and Theme.Border or Theme.White
             registerRole(st, "Color", Theme.IsLight and "Border" or "White")
         else
@@ -440,15 +440,10 @@ local function applySurfaceInstance(obj, specMeta)
             registerRole(st, "Color", "Border")
         end
         local baseT = glass and (Theme.IsLight and spec.rimGlassLight or spec.rimGlassDark) or spec.rimSolid
-        if highContrast then
-            st.Thickness = specMeta.tier == "root" and 2 or 1.5
-            st.Transparency = glass and math.min(baseT, 0.25) or 0
-        else
-            st.Thickness = 1
-            st.Transparency = baseT
-        end
+        st.Thickness = 1
+        st.Transparency = baseT
         if specMeta.rimGradient then
-            specMeta.rimGradient.Enabled = glass and not highContrast
+            specMeta.rimGradient.Enabled = glass
         end
     end
 end
@@ -1054,8 +1049,7 @@ local function setTheme(name, forceRefresh)
     local resolved = resolveThemeName(name)
     local basePreset = Themes[resolved]
     if not basePreset then return false end
-    local highContrast = type(AI) == "table" and AI.HighContrast == true
-    local targetPreset = highContrast and deriveHighContrastPalette(basePreset) or basePreset
+    local targetPreset = basePreset
 
     local oldTheme = {}
     for k, v in pairs(Theme) do oldTheme[k] = v end

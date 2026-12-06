@@ -397,7 +397,7 @@ do
     addToggleRow(
         ContrastSection,
         "High-Contrast Mode",
-        "Boosts text contrast, thickens panel borders, and sharpens selection rings.",
+        "Flat, solid standard colors with no gradients, transparency, or blur.",
         function() return AI.HighContrast == true end,
         function(v)
             AI.HighContrast = v
