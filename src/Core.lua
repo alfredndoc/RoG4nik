@@ -50,7 +50,7 @@ AI = {
     IncludeWorkspace     = false,
     StreamingEnabled     = true,
     -- Unified Glass & Accessibility & Chat QoL
-    GlassTransparency    = true,
+    GlassTransparency    = false,
     TextScaleMode        = "Auto",
     HighContrast         = false,
     ReducedMotion        = false,
@@ -302,7 +302,8 @@ RuntimeDiagnostics.ThemeTransitionOverlay = UIRefs.ThemeTransitionOverlay
 -- HUD corner ticks: four small accent brackets that sit in the shell margin (decorative, never interactive)
 do
     local arm, inset, thick = 9, 6, 2
-    for _, c in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+    -- Top corner ticks are removed; only the bottom two are drawn.
+    for _, c in ipairs({ { 0, 1 }, { 1, 1 } }) do
         local ax, ay = c[1], c[2]
         local ox = ax == 0 and inset or -inset
         local oy = ay == 0 and inset or -inset
@@ -417,7 +418,14 @@ do
         -- High Contrast drops the blurred shadow and the header accent gradient.
         local highContrastOn = AI.HighContrast == true
         local accentGradient = UIRefs.HeaderAccent and UIRefs.HeaderAccent:FindFirstChildOfClass("UIGradient")
-        if accentGradient then accentGradient.Enabled = not highContrastOn end
+        if accentGradient then
+            accentGradient.Enabled = not highContrastOn
+            -- Glass keeps the accent line visible further along; solid mode keeps the original full fade.
+            accentGradient.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.1),
+                NumberSequenceKeypoint.new(1, ThemeEngine.isGlassTransparent() and 0.45 or 1),
+            })
+        end
         if UIRefs.MainShadow then
             pcall(function()
                 UIRefs.MainShadow.Transparency = highContrastOn and 1 or (ThemeEngine.isGlassTransparent() and 0.48 or 0.65)
