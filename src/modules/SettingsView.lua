@@ -141,6 +141,10 @@ for i, name in ipairs(themeOrder) do
     padding(opt, 10, 8, 0, 0)
     bindSoftButton(opt, { BackgroundTransparency = 0.1 }, 1.01)
     opt.MouseButton1Click:Connect(function()
+        if AI.GlassShellPalette and AI.GlassShellPalette ~= "Auto" then
+            AI.GlassShellPalette = "Auto"
+            if UIRefs.RefreshGlassShellSettingsUI then UIRefs.RefreshGlassShellSettingsUI() end
+        end
         setTheme(name)
         ThemeDropdownBtn.Text = "  " .. themeDisplayNames[name]
         updateThemeMenuButtons()
@@ -586,6 +590,121 @@ refreshThemeControls = function()
 end
 refreshThemeControls()
 applySavedAppearance()
+
+-- Experimental
+do
+    local ExperimentalSection = makeSection("Experimental", 2, "Theme")
+
+    local glassRow = create("Frame", {
+        Name = "ExperimentalGlassShellRow", Size = UDim2.new(1, 0, 0, 62),
+        BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, LayoutOrder = 2, ZIndex = 7,
+    }, ExperimentalSection)
+    corner(glassRow, 10)
+    stroke(glassRow, Theme.Border, 1, 0.35)
+
+    create("TextLabel", {
+        Position = UDim2.new(0, 12, 0, 8), Size = UDim2.new(1, -185, 0, 18), BackgroundTransparency = 1,
+        Text = "Glass Shell UI", TextColor3 = Theme.PrimaryText, Font = Theme.FontBold, TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8,
+    }, glassRow)
+
+    local badge = create("TextLabel", {
+        Position = UDim2.new(0, 108, 0, 9), Size = UDim2.fromOffset(78, 16),
+        BackgroundColor3 = Theme.AccentSoft, BorderSizePixel = 0,
+        Text = "EXPERIMENTAL", TextColor3 = Theme.Accent, Font = Theme.FontBold, TextSize = 8,
+        ZIndex = 8,
+    }, glassRow)
+    corner(badge, 5)
+
+    create("TextLabel", {
+        Position = UDim2.new(0, 12, 0, 28), Size = UDim2.new(1, -98, 0, 26), BackgroundTransparency = 1,
+        Text = "Frosted glass panels, animated gradient backdrop, luminous rim, and spring drag.",
+        TextColor3 = Theme.QuietText, Font = Theme.Font, TextSize = 10, TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 8,
+    }, glassRow)
+
+    local glassToggleBtn = create("TextButton", {
+        Name = "GlassShellToggleButton", AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(66, 28),
+        BackgroundColor3 = AI.ExperimentalGlassShell and Theme.Accent or Theme.SegmentedBg,
+        BorderSizePixel = 0, Text = AI.ExperimentalGlassShell and "ON" or "OFF",
+        TextColor3 = Theme.PrimaryText, Font = Theme.FontBold, TextSize = 11,
+        AutoButtonColor = false, ZIndex = 8,
+    }, glassRow)
+    corner(glassToggleBtn, 8)
+
+    local paletteRow = create("Frame", {
+        Name = "ExperimentalGlassPaletteRow", Size = UDim2.new(1, 0, 0, 74),
+        BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, LayoutOrder = 3,
+        Visible = AI.ExperimentalGlassShell == true, ZIndex = 7,
+    }, ExperimentalSection)
+    corner(paletteRow, 10)
+    stroke(paletteRow, Theme.Border, 1, 0.35)
+
+    create("TextLabel", {
+        Position = UDim2.new(0, 12, 0, 8), Size = UDim2.new(1, -24, 0, 16), BackgroundTransparency = 1,
+        Text = "Glass shell palette", TextColor3 = Theme.PrimaryText, Font = Theme.FontBold, TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8,
+    }, paletteRow)
+
+    local paletteStrip = create("Frame", {
+        Position = UDim2.new(0, 10, 0, 31), Size = UDim2.new(1, -20, 0, 32),
+        BackgroundColor3 = Theme.SegmentedBg, BorderSizePixel = 0, ZIndex = 8,
+    }, paletteRow)
+    corner(paletteStrip, 8)
+
+    local paletteNames = { "Auto", "Purple", "Amber", "Red" }
+    local paletteButtons = {}
+    for index, pName in ipairs(paletteNames) do
+        local btn = create("TextButton", {
+            Name = "GlassPalette_" .. pName,
+            Position = UDim2.new((index - 1) / #paletteNames, 2, 0, 2),
+            Size = UDim2.new(1 / #paletteNames, -4, 1, -4),
+            BackgroundColor3 = Theme.Accent, BackgroundTransparency = 1, BorderSizePixel = 0,
+            Text = pName, TextColor3 = Theme.MutedText, Font = Theme.FontBold, TextSize = 11,
+            AutoButtonColor = false, ZIndex = 9,
+        }, paletteStrip)
+        corner(btn, 6)
+        paletteButtons[pName] = btn
+    end
+
+    local function refreshGlassControls()
+        local enabled = AI.ExperimentalGlassShell == true
+        glassToggleBtn.Text = enabled and "ON" or "OFF"
+        glassToggleBtn.BackgroundColor3 = enabled and Theme.Accent or Theme.SegmentedBg
+        paletteRow.Visible = enabled
+        local activePalette = tostring(AI.GlassShellPalette or "Auto")
+        for pName, btn in pairs(paletteButtons) do
+            local active = pName == activePalette
+            btn.BackgroundTransparency = active and 0 or 1
+            btn.TextColor3 = active and Theme.PrimaryText or Theme.MutedText
+        end
+    end
+    UIRefs.RefreshGlassShellSettingsUI = refreshGlassControls
+
+    glassToggleBtn.MouseButton1Click:Connect(function()
+        local nextState = not (AI.ExperimentalGlassShell == true)
+        AI.ExperimentalGlassShell = nextState
+        refreshGlassControls()
+        if UIRefs.GlassShell and UIRefs.GlassShell.SetEnabled then
+            UIRefs.GlassShell.SetEnabled(nextState)
+        end
+        saveSettings()
+    end)
+
+    for _, pName in ipairs(paletteNames) do
+        paletteButtons[pName].MouseButton1Click:Connect(function()
+            AI.GlassShellPalette = pName
+            refreshGlassControls()
+            if UIRefs.GlassShell and UIRefs.GlassShell.SetPalette then
+                UIRefs.GlassShell.SetPalette(pName)
+            end
+            saveSettings()
+        end)
+    end
+
+    refreshGlassControls()
+end
 
 -- AI Provider
 local ProviderSection = makeSection("AI Provider", 2)
