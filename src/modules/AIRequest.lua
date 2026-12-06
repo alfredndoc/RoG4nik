@@ -42,18 +42,26 @@ AI.AppendStreamPreview = function(delta)
             Name = "MessageRow", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1, LayoutOrder = messageOrder, ZIndex = 2,
         }, UIRefs.ChatDisplay)
-        local previewCard = create("Frame", {
+        AI.StreamPreviewRow:SetAttribute("MessageCategory", "chat")
+        local previewCard = create("CanvasGroup", {
             Name = "StreamingPreview", Size = UDim2.new(0.96, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-            BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.12, BorderSizePixel = 0, ZIndex = 3,
+            BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, ZIndex = 3,
         }, AI.StreamPreviewRow)
-        corner(previewCard, 10)
-        stroke(previewCard, Theme.Border, 1, 0.35)
-        padding(previewCard, 12, 12, 9, 9)
+        corner(previewCard, 14)
+        ThemeEngine.registerSurface(previewCard, "card", { withRimGradient = true })
+        padding(previewCard, 14, 14, 10, 11)
+        create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, previewCard)
+        create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
+            Text = "AERO · STREAMING", TextColor3 = Theme.Accent,
+            Font = Theme.FontCode, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
+            LayoutOrder = 1, ZIndex = 4,
+        }, previewCard)
         AI.StreamPreviewLabel = create("TextLabel", {
             Name = "StreamingText", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1, Text = "", TextColor3 = Theme.PrimaryText, Font = Theme.Font,
-            TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
-            TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4,
+            TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top, LayoutOrder = 2, ZIndex = 4,
         }, previewCard)
         AI.StreamPreviewText = ""
     end
@@ -712,19 +720,22 @@ AI.RefreshSendButton = function()
     local hasText = inputBox and inputBox.Text:match("%S") ~= nil or false
     local canSend = hasText and not AI.RequestActive
     if AI.StopGlyph then AI.StopGlyph.Visible = AI.RequestActive end
+    if UIRefs.SendIcon then
+        UIRefs.SendIcon.Visible = not AI.RequestActive
+        ThemeEngine.Icons.recolor(UIRefs.SendIcon, canSend and "OnAccent" or "MutedText")
+    end
     if UIRefs.SendBtn then
         tween(UIRefs.SendBtn, {
-            BackgroundColor3 = AI.RequestActive and Theme.Danger or (canSend and Theme.Accent or Theme.Border),
-            ImageColor3 = Theme.White,
-            ImageTransparency = AI.RequestActive and 1 or (canSend and 0 or 0.2),
-        }, 0.18)
+            BackgroundColor3 = AI.RequestActive and Theme.Danger or (canSend and Theme.Accent or Theme.SegmentedBg),
+        }, 0.16)
     end
 end
 
 if composerInputBox then
     composerInputBox:GetPropertyChangedSignal("Text"):Connect(AI.RefreshSendButton)
-    composerInputBox.Focused:Connect(function() tween(UIRefs.InputStroke, { Color = Theme.Accent, Transparency = 0 }, 0.16) end)
-    -- Wrapped text uses a multiline box. Keep Enter-to-send, with Shift+Enter for a newline.
+    composerInputBox.Focused:Connect(function()
+        if UIRefs.InputStroke then tween(UIRefs.InputStroke, { Color = Theme.Accent, Transparency = 0 }, 0.16) end
+    end)
     UIRefs.UserInputService.InputBegan:Connect(function(input)
         local isReturn = input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter
         local shiftDown = UIRefs.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
@@ -735,7 +746,7 @@ if composerInputBox then
     end)
 
     composerInputBox.FocusLost:Connect(function(enterPressed)
-        tween(UIRefs.InputStroke, { Color = Theme.Border, Transparency = 0.05 }, 0.16)
+        ThemeEngine.refreshAllSurfaces()
         if enterPressed and AI.EnterToSend and not UIRefs.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
             AI.SendMessage()
         end
@@ -744,7 +755,7 @@ else
     debugTrace("ERROR", "AIRequest startup could not find the composer TextBox (UIRefs.InputBox / UIRefs.InputBar).")
 end
 UIRefs.SendBtn.MouseEnter:Connect(function()
-    tween(UIRefs.SendScale, { Scale = 1.08 }, 0.17, Enum.EasingStyle.Back)
+    tween(UIRefs.SendScale, { Scale = 1.07 }, 0.16, Enum.EasingStyle.Back)
     tween(UIRefs.SendStroke, { Transparency = 0.35 }, 0.16)
 end)
 UIRefs.SendBtn.MouseLeave:Connect(function()
@@ -752,7 +763,7 @@ UIRefs.SendBtn.MouseLeave:Connect(function()
     tween(UIRefs.SendStroke, { Transparency = 1 }, 0.16)
 end)
 UIRefs.SendBtn.MouseButton1Down:Connect(function() tween(UIRefs.SendScale, { Scale = 0.92 }, 0.07) end)
-UIRefs.SendBtn.MouseButton1Click:Connect(function()
+UIRefs.SendBtn.Activated:Connect(function()
     if AI.RequestActive then
         AI.CancelRequest = true
         if AI.RefreshSendButton then AI.RefreshSendButton() end
@@ -762,7 +773,8 @@ UIRefs.SendBtn.MouseButton1Click:Connect(function()
         return
     end
     AI.SendMessage()
-    UIRefs.SendBtn.Rotation = -14
-    tween(UIRefs.SendBtn, { Rotation = 0 }, 0.28, Enum.EasingStyle.Back)
+    if not ThemeEngine.isReducedMotion() then
+        UIRefs.SendBtn.Rotation = -12
+        tween(UIRefs.SendBtn, { Rotation = 0 }, 0.24, Enum.EasingStyle.Back)
+    end
 end)
-
