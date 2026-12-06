@@ -24,6 +24,9 @@ local REQUIRED_SIGNATURES = {
         "UIRefs.CONVOS_FILE",
         "UIRefs.ChatDisplay",
     },
+    ["modules/GlassShell.lua"] = {
+        "UIRefs.GlassShell",
+    },
 }
 local FORBIDDEN_SIGNATURES = {
     -- These old locals were duplicated beside their UIRefs replacements in a
@@ -44,6 +47,7 @@ local MODULES = {
     "Markdown.lua",
     "Messages.lua",
     "AIRequest.lua",
+    "GlassShell.lua",
 }
 
 --============================================================
@@ -391,4 +395,3 @@ end
 task.wait(0.5)
 dismissLoader()
 fn()
-
