@@ -830,13 +830,13 @@ UIRefs.RightHeader = create("Frame", {
 
 create("Frame", {
     Name = "HeaderHairline",
-    Position = UDim2.new(0, 0, 1, -1),
+    Position = UDim2.new(0, 0, 0, UIRefs.RIGHT_HEADER_HEIGHT - 1),
     Size = UDim2.new(1, 0, 0, 1),
     BackgroundColor3 = Theme.Border,
     BackgroundTransparency = 0.72,
     BorderSizePixel = 0,
     ZIndex = 8,
-}, UIRefs.RightHeader)
+}, UIRefs.Content)
 
 UIRefs.HeaderLayout = create("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
@@ -1180,13 +1180,14 @@ UIRefs.CodeToolbar = create("Frame", {
 }, UIRefs.CodePanel)
 padding(UIRefs.CodeToolbar, 10, 10, 8, 8)
 create("Frame", {
-    Position = UDim2.new(0, 0, 1, -1),
+    Name = "CodeToolbarHairline",
+    Position = UDim2.new(0, 0, 0, 83),
     Size = UDim2.new(1, 0, 0, 1),
     BackgroundColor3 = Theme.Border,
     BackgroundTransparency = 0.72,
     BorderSizePixel = 0,
     ZIndex = 5,
-}, UIRefs.CodeToolbar)
+}, UIRefs.CodePanel)
 
 create("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,

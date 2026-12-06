@@ -58,12 +58,12 @@ local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 
 local LoaderThemes = {
-    Violet    = { Background = {20,17,29}, Sidebar = {26,22,38}, Panel = {33,29,46}, Border = {72,63,102}, Accent = {185,162,255}, Text = {242,239,251}, Muted = {174,166,199}, GradA = {44,30,76}, GradB = {20,17,31}, GradC = {31,20,54} },
-    Midnight  = { Background = {11,16,28}, Sidebar = {16,23,40}, Panel = {21,30,52}, Border = {48,65,104}, Accent = {124,196,250}, Text = {236,242,252}, Muted = {154,172,204}, GradA = {24,38,82}, GradB = {10,14,27}, GradC = {18,28,62} },
-    Amber     = { Background = {22,18,14}, Sidebar = {30,24,19}, Panel = {38,31,24}, Border = {78,64,50}, Accent = {245,180,84}, Text = {248,242,233}, Muted = {188,174,155}, GradA = {60,42,24}, GradB = {22,18,14}, GradC = {42,29,18} },
-    Crimson   = { Background = {24,17,20}, Sidebar = {32,23,26}, Panel = {41,29,33}, Border = {82,59,66}, Accent = {255,134,142}, Text = {250,240,242}, Muted = {194,169,174}, GradA = {66,29,39}, GradB = {24,17,20}, GradC = {46,22,30} },
-    Obsidian  = { Background = {11,12,16}, Sidebar = {16,17,23}, Panel = {22,24,31}, Border = {50,53,66}, Accent = {160,145,255}, Text = {244,245,249}, Muted = {164,168,180}, GradA = {34,28,58}, GradB = {10,11,15}, GradC = {20,19,36} },
-    Alabaster = { Background = {244,243,239}, Sidebar = {235,234,229}, Panel = {253,253,251}, Border = {206,205,198}, Accent = {52,97,242}, Text = {22,26,36}, Muted = {84,92,108}, GradA = {226,234,255}, GradB = {245,244,240}, GradC = {219,228,248} },
+    Violet    = { Background = {32,27,46}, Sidebar = {40,34,58}, Panel = {50,43,72}, Border = {98,86,136}, Accent = {185,162,255}, Text = {244,241,252}, Muted = {186,178,210}, GradA = {64,45,108}, GradB = {32,27,46}, GradC = {48,33,82}, OnAccent = {24,16,44} },
+    Midnight  = { Background = {20,28,48}, Sidebar = {26,36,62}, Panel = {34,47,78}, Border = {74,98,148}, Accent = {124,196,250}, Text = {238,244,254}, Muted = {168,186,218}, GradA = {38,58,116}, GradB = {20,28,48}, GradC = {28,44,90}, OnAccent = {8,20,38} },
+    Amber     = { Background = {38,30,23}, Sidebar = {48,38,29}, Panel = {60,48,37}, Border = {110,90,68}, Accent = {245,180,84}, Text = {250,244,235}, Muted = {202,188,168}, GradA = {84,59,34}, GradB = {38,30,23}, GradC = {60,42,26}, OnAccent = {36,23,4} },
+    Crimson   = { Background = {38,26,31}, Sidebar = {48,33,39}, Panel = {62,42,50}, Border = {112,80,90}, Accent = {255,134,142}, Text = {252,242,244}, Muted = {206,182,187}, GradA = {88,40,54}, GradB = {38,26,31}, GradC = {64,32,44}, OnAccent = {42,11,15} },
+    Obsidian  = { Background = {22,24,32}, Sidebar = {28,31,41}, Panel = {38,41,54}, Border = {78,82,102}, Accent = {160,145,255}, Text = {245,246,250}, Muted = {178,182,196}, GradA = {50,42,84}, GradB = {22,24,32}, GradC = {34,32,58}, OnAccent = {18,14,40} },
+    Alabaster = { Background = {245,244,240}, Sidebar = {236,235,230}, Panel = {253,253,251}, Border = {202,201,194}, Accent = {52,97,242}, Text = {22,26,36}, Muted = {84,92,108}, GradA = {226,234,255}, GradB = {245,244,240}, GradC = {219,228,248}, OnAccent = {255,255,255} },
 }
 local LegacyMap = { Dark = "Violet", White = "Alabaster", Blue = "Midnight", MidnightBlue = "Midnight", Red = "Crimson", CursorBlack = "Obsidian", Purple = "Violet" }
 
@@ -130,11 +130,11 @@ Loader.Gui = loaderCreate("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999,
 }, playerGui)
 
-Loader.Window = loaderCreate("CanvasGroup", {
+Loader.Window = loaderCreate("Frame", {
     Name = "LoadingWindow", AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.new(0.84, 0, 0, 260),
     BackgroundColor3 = useGlass and Color3.new(1, 1, 1) or loaderColor(Loader.Theme.Background),
-    BackgroundTransparency = useGlass and 0.08 or 0, GroupTransparency = 0.2,
+    BackgroundTransparency = useGlass and 0.14 or 0,
     BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 1,
 }, Loader.Gui)
 loaderCreate("UISizeConstraint", { MinSize = Vector2.new(300, 240), MaxSize = Vector2.new(500, 260) }, Loader.Window)
@@ -149,17 +149,25 @@ if useGlass then
         }),
     }, Loader.Window)
 end
-loaderCreate("UIStroke", { Color = loaderColor(Loader.Theme.Border), Transparency = useGlass and 0.45 or 0.15, Thickness = 1 }, Loader.Window)
+pcall(function()
+    loaderCreate("UIShadow", {
+        BlurRadius = UDim.new(0, 28),
+        Color = Color3.fromRGB(8, 5, 18),
+        Transparency = 0.45,
+        Offset = UDim2.fromOffset(0, 8),
+    }, Loader.Window)
+end)
+loaderCreate("UIStroke", { Color = loaderColor(Loader.Theme.Border), Transparency = useGlass and 0.25 or 0.15, Thickness = 1 }, Loader.Window)
 Loader.Scale = loaderCreate("UIScale", { Scale = 0.96 }, Loader.Window)
 
 Loader.Header = loaderCreate("Frame", {
     Name = "TopBar", Size = UDim2.new(1, 0, 0, 52),
     BackgroundColor3 = loaderColor(Loader.Theme.Sidebar),
-    BackgroundTransparency = useGlass and 0.35 or 0, BorderSizePixel = 0, ZIndex = 2,
+    BackgroundTransparency = useGlass and 0.28 or 0, BorderSizePixel = 0, ZIndex = 2,
 }, Loader.Window)
 loaderCreate("Frame", {
     Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
-    BackgroundColor3 = loaderColor(Loader.Theme.Border), BackgroundTransparency = 0.6,
+    BackgroundColor3 = loaderColor(Loader.Theme.Border), BackgroundTransparency = 0.45,
     BorderSizePixel = 0, ZIndex = 3,
 }, Loader.Header)
 
@@ -173,10 +181,10 @@ local diamond = loaderCreate("Frame", {
     Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1, Rotation = 45, ZIndex = 4,
 }, Loader.LogoTile)
 loaderCreate("UICorner", { CornerRadius = UDim.new(0, 2) }, diamond)
-loaderCreate("UIStroke", { Color = loaderColor(Loader.Theme.Background), Thickness = 1.6 }, diamond)
+loaderCreate("UIStroke", { Color = loaderColor(Loader.Theme.OnAccent), Thickness = 1.6 }, diamond)
 loaderCreate("Frame", {
     AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.new(0, 15, 0, 2), BackgroundColor3 = loaderColor(Loader.Theme.Background),
+    Size = UDim2.new(0, 15, 0, 2), BackgroundColor3 = loaderColor(Loader.Theme.OnAccent),
     BorderSizePixel = 0, Rotation = -45, ZIndex = 5,
 }, Loader.LogoTile)
 
@@ -242,12 +250,24 @@ end
 
 local function dismissLoader()
     if not Loader.Gui or not Loader.Gui.Parent then return end
-    local tw = loaderTween(Loader.Window, 0.2, { GroupTransparency = 1 }, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
-    if tw then tw.Completed:Wait() end
+    if not reducedMotion() then
+        for _, item in ipairs(Loader.Gui:GetDescendants()) do
+            local goals = {}
+            if item:IsA("GuiObject") then goals.BackgroundTransparency = 1 end
+            if item:IsA("TextLabel") or item:IsA("TextButton") then goals.TextTransparency = 1 end
+            if item:IsA("UIStroke") then goals.Transparency = 1 end
+            if next(goals) then loaderTween(item, 0.2, goals, Enum.EasingStyle.Sine, Enum.EasingDirection.In) end
+        end
+        local curPos = Loader.Window.Position
+        loaderTween(Loader.Window, 0.2, {
+            Position = UDim2.new(curPos.X.Scale, curPos.X.Offset, curPos.Y.Scale, curPos.Y.Offset - 10),
+        }, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+        task.wait(0.22)
+    end
     if Loader.Gui and Loader.Gui.Parent then Loader.Gui:Destroy() end
 end
 
-loaderTween(Loader.Window, 0.25, { Position = UDim2.fromScale(0.5, 0.5), GroupTransparency = 0 })
+loaderTween(Loader.Window, 0.25, { Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = useGlass and 0.08 or 0 })
 loaderTween(Loader.Scale, 0.30, { Scale = 1 }, Enum.EasingStyle.Back)
 
 local function fetchText(path)
