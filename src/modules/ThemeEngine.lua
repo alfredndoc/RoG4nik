@@ -1,10 +1,10 @@
 --============================================================
---// THEME ENGINE STATE / DIAGNOSTICS
+--// UNIFIED THEME, SURFACE, ICON & ACCESSIBILITY ENGINE
 --============================================================
 local ThemeEngine = {
-    CurrentThemeName = "Dark",
-    AppliedThemeName = "Dark",
-    DropdownChevronOffset = 21,
+    CurrentThemeName = "Violet",
+    AppliedThemeName = "Violet",
+    DebugLoggingEnabled = false,
 }
 
 local RuntimeDiagnostics = {
@@ -21,6 +21,13 @@ local RuntimeDiagnostics = {
     ActiveThemeConnection = nil,
     ActiveThemeProgress = nil,
     ActiveThemeObjectTweens = nil,
+    Dragging = false,
+    EffortSliderDragging = false,
+    DragPointerType = nil,
+    DragStartPointer = Vector2.new(0, 0),
+    DragStartAbsolute = Vector2.new(0, 0),
+    DragStartPosition = UDim2.new(),
+    DragTargetPos = UDim2.new(),
 }
 ThemeEngine.RuntimeDiagnostics = RuntimeDiagnostics
 
@@ -42,8 +49,6 @@ local function pathOf(obj)
 end
 ThemeEngine.pathOf = pathOf
 
-ThemeEngine.DebugLoggingEnabled = false
-
 local function debugTrace(level, message)
     if not ThemeEngine.DebugLoggingEnabled then return end
     local line = ("[Dr4gonik Hub][%s] %s"):format(tostring(level), tostring(message))
@@ -58,416 +63,138 @@ end
 ThemeEngine.debugTrace = debugTrace
 
 local Theme = {}
-for k, v in pairs(Themes[ThemeEngine.CurrentThemeName]) do Theme[k] = v end
-Theme.Font = Enum.Font.GothamMedium
-Theme.FontBold = Enum.Font.GothamBold
-Theme.FontCode = Enum.Font.Code
+local function resolveFontEnum(primary, fallback)
+    local ok, val = pcall(function() return Enum.Font[primary] end)
+    return (ok and val) or fallback
+end
+Theme.Font       = resolveFontEnum("BuilderSans", Enum.Font.Gotham)
+Theme.FontMedium = resolveFontEnum("BuilderSansMedium", Enum.Font.GothamMedium)
+Theme.FontBold   = resolveFontEnum("BuilderSansBold", Enum.Font.GothamBold)
+Theme.FontCode   = resolveFontEnum("RobotoMono", Enum.Font.Code)
 ThemeEngine.Theme = Theme
 
--- Apply a preset without animation, persistence, or diagnostics. Used during boot
--- while loadSettings runs before the GUI exists.
-function ThemeEngine.applyThemePreset(name)
-    local preset = Themes[name]
-    if not preset then return false end
-    for key, value in pairs(preset) do
+for k, v in pairs(Themes[ThemeEngine.CurrentThemeName]) do Theme[k] = v end
+
+local SPACE  = { xs = 4, sm = 8, md = 12, lg = 16, xl = 24 }
+local RADIUS = { sm = 8, md = 10, lg = 14, xl = 18 }
+ThemeEngine.SPACE = SPACE
+ThemeEngine.RADIUS = RADIUS
+
+function ThemeEngine.applyThemePreset(name, highContrast)
+    local resolved = resolveThemeName(name)
+    local base = Themes[resolved]
+    if not base then return false end
+    local effective = highContrast and deriveHighContrastPalette(base) or base
+    for key, value in pairs(effective) do
         Theme[key] = value
     end
-    ThemeEngine.CurrentThemeName = name
-    ThemeEngine.AppliedThemeName = name
-    RuntimeDiagnostics.LastThemeSwitch = "Initial theme: " .. name
+    ThemeEngine.CurrentThemeName = resolved
+    ThemeEngine.AppliedThemeName = resolved
+    RuntimeDiagnostics.LastThemeSwitch = "Initial theme: " .. resolved
     return true
 end
 
 --============================================================
---// BASE HELPERS
+--// ACCESSIBILITY & MOTION HELPERS
 --============================================================
-local themeKeyForColor
+local GuiService = game:GetService("GuiService")
 local ThemeRoleRegistry = setmetatable({}, { __mode = "k" })
 local ThemeGradientRoleRegistry = setmetatable({}, { __mode = "k" })
-local ThemeBaseTransparency = setmetatable({}, { __mode = "k" })
-local ThemeStrokeBase = setmetatable({}, { __mode = "k" })
+local ThemeTextRegistry = setmetatable({}, { __mode = "k" })
+local SurfaceRegistry = setmetatable({}, { __mode = "k" })
+local ActiveColorTweens = setmetatable({}, { __mode = "k" })
+local ConnectionMaid = {}
+
 ThemeEngine.ThemeRoleRegistry = ThemeRoleRegistry
-ThemeEngine.ThemeBaseTransparency = ThemeBaseTransparency
-ThemeEngine.ThemeStrokeBase = ThemeStrokeBase
+ThemeEngine.SurfaceRegistry = SurfaceRegistry
 ThemeEngine.OnThemeChangedCallbacks = {}
+ThemeEngine.OnAccessibilityChangedCallbacks = {}
+
+function ThemeEngine.trackConnection(conn)
+    if conn then ConnectionMaid[#ConnectionMaid + 1] = conn end
+    return conn
+end
+function ThemeEngine.disconnectAll()
+    for _, conn in ipairs(ConnectionMaid) do
+        pcall(function() conn:Disconnect() end)
+    end
+    table.clear(ConnectionMaid)
+end
+
 function ThemeEngine.onThemeChanged(fn)
     if type(fn) == "function" then
         ThemeEngine.OnThemeChangedCallbacks[#ThemeEngine.OnThemeChangedCallbacks + 1] = fn
     end
 end
-local ThemeAppearance = {
-    Simple = false, Advanced = false, Transparency = 0.14, Gloss = 0.25, Gradient = true,
-    GradientRotation = 90, GradientStrength = 0.18,
-    GradientStartRGB = "255, 255, 255", GradientEndRGB = "224, 228, 240",
+function ThemeEngine.onAccessibilityChanged(fn)
+    if type(fn) == "function" then
+        ThemeEngine.OnAccessibilityChangedCallbacks[#ThemeEngine.OnAccessibilityChangedCallbacks + 1] = fn
+    end
+end
+
+local function isReducedMotion()
+    if type(AI) == "table" and AI.ReducedMotion == true then return true end
+    local ok, v = pcall(function() return GuiService.ReducedMotionEnabled end)
+    return ok and v == true
+end
+ThemeEngine.isReducedMotion = isReducedMotion
+
+local PREFERRED_TEXT_MAP = {
+    Medium  = 1.0,
+    Large   = 1.14,
+    Larger  = 1.24,
+    Largest = 1.34,
 }
-local ThemeSurfaceRoles = {
-    Background = true, Sidebar = true, Panel = true, PanelRaised = true, RightBg = true,
-    Hover = true, Selected = true, Accent = true, AccentHover = true, AccentSoft = true,
-    SegmentedBg = true,
-}
-local function applyAppearanceToObject(obj) end
-local ThemeColorProperties = {
-    BackgroundColor3 = true, TextColor3 = true, ImageColor3 = true, Color = true,
-    PlaceholderColor3 = true, ScrollBarImageColor3 = true, BorderColor3 = true,
-    TextStrokeColor3 = true, Ambient = true, LightColor = true,
-}
-
-local function create(className, props, parent)
-    local inst = Instance.new(className)
-    for k, v in pairs(props or {}) do
-        local ok, err = pcall(function() inst[k] = v end)
-        if not ok then
-            debugTrace("WARN", ("Could not set %s.%s: %s"):format(className, tostring(k), tostring(err)))
-        end
+function ThemeEngine.getTextScaleFactor()
+    local mode = (type(AI) == "table" and AI.TextScaleMode) or "Auto"
+    if mode ~= "Auto" then
+        local num = tonumber(mode)
+        if num then return math.clamp(num, 0.8, 1.4) end
     end
-    local roles = {}
-    for propName in pairs(ThemeColorProperties) do
-        local value = props and props[propName]
-        if typeof(value) == "Color3" and themeKeyForColor then
-            local role = themeKeyForColor(value, propName, Theme)
-            if role then roles[propName] = role end
-        end
+    local ok, pref = pcall(function() return GuiService.PreferredTextSize end)
+    if ok and pref then
+        return PREFERRED_TEXT_MAP[pref.Name] or 1.0
     end
-    if next(roles) then ThemeRoleRegistry[inst] = roles end
-    if inst:IsA("UIGradient") and props and typeof(props.Color) == "ColorSequence" and themeKeyForColor then
-        local gradientRoles = {}
-        for index, keypoint in ipairs(props.Color.Keypoints) do
-            local role = themeKeyForColor(keypoint.Value, "Color", Theme)
-            if role then gradientRoles[index] = role end
-        end
-        if next(gradientRoles) then
-            ThemeGradientRoleRegistry[inst] = {
-                roles = gradientRoles,
-                keypointCount = #props.Color.Keypoints,
-            }
-        end
-    end
-    if inst:IsA("GuiObject") then
-        ThemeBaseTransparency[inst] = inst.BackgroundTransparency
-    elseif inst:IsA("UIStroke") then
-        ThemeStrokeBase[inst] = { Transparency = inst.Transparency, Thickness = inst.Thickness }
-    end
-    if parent then inst.Parent = parent end
-    if applyAppearanceToObject then applyAppearanceToObject(inst) end
-    return inst
+    return 1.0
 end
 
-local ActiveColorTweens = setmetatable({}, { __mode = "k" })
-
-local function removeTrackedColorTween(instance, record)
-    local records = ActiveColorTweens[instance]
-    if not records then return end
-    for index = #records, 1, -1 do
-        if records[index] == record then
-            table.remove(records, index)
-            break
-        end
-    end
-    if #records == 0 then ActiveColorTweens[instance] = nil end
+function ThemeEngine.scaleTextSize(baseSize)
+    local b = tonumber(baseSize) or 13
+    return math.clamp(math.floor(b * ThemeEngine.getTextScaleFactor() + 0.5), 9, 36)
 end
 
-local function trackColorTween(instance, anim, goals)
-    local properties = {}
-    for property in pairs(goals) do
-        if ThemeColorProperties[property] then properties[property] = true end
-    end
-    if not next(properties) then return end
-
-    local record = { tween = anim, properties = properties }
-    local records = ActiveColorTweens[instance]
-    if not records then
-        records = {}
-        ActiveColorTweens[instance] = records
-    end
-    records[#records + 1] = record
-    anim.Completed:Connect(function()
-        removeTrackedColorTween(instance, record)
-    end)
-end
-
-local function tween(instance, goals, duration, style, direction)
-    if not instance or not instance.Parent then return end
-    local info = TweenInfo.new(duration or 0.18, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out)
-    local anim = TweenService:Create(instance, info, goals)
-    trackColorTween(instance, anim, goals)
-    anim:Play()
-    return anim
-end
-
-local function corner(parent, radius) return create("UICorner", { CornerRadius = UDim.new(0, radius) }, parent) end
-local function stroke(parent, color, thickness, transparency)
-    return create("UIStroke", { Color = color or Theme.Border, Thickness = thickness or 1,
-        Transparency = transparency or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, parent)
-end
-local function padding(parent, l, r, t, b)
-    return create("UIPadding", { PaddingLeft = UDim.new(0, l or 0), PaddingRight = UDim.new(0, r or 0),
-        PaddingTop = UDim.new(0, t or 0), PaddingBottom = UDim.new(0, b or 0) }, parent)
-end
-local function viewportSize()
-    local cam = workspace.CurrentCamera
-    return cam and cam.ViewportSize or Vector2.new(1280, 720)
-end
-
-ThemeEngine.create = create
-ThemeEngine.tween = tween
-ThemeEngine.corner = corner
-ThemeEngine.stroke = stroke
-ThemeEngine.padding = padding
-ThemeEngine.viewportSize = viewportSize
-
--- Minimalist custom Hub mark: a geometric diamond crossed by a clean slash.
--- Native Roblox UI shapes keep it sharp at small sizes and avoid external assets.
-Theme.createHubGlyph = function(parent, size, zIndex, color, centered)
-    local glyphColor = color or Theme.Accent
-    local host = create("Frame", {
-        Name = "Dr4gonikGlyph", AnchorPoint = centered and Vector2.new(0.5, 0.5) or Vector2.new(0, 0),
-        Position = centered and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 0, 0, 0),
-        Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1,
-        BorderSizePixel = 0, ZIndex = zIndex,
-    }, parent)
-
-    local diamondSize = math.max(7, size * 0.5)
-    local diamond = create("Frame", {
-        Name = "GlyphDiamond", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(diamondSize, diamondSize),
-        BackgroundTransparency = 1, BorderSizePixel = 0, Rotation = 45, ZIndex = zIndex + 1,
-    }, host)
-    corner(diamond, math.max(1, math.floor(size * 0.09)))
-    stroke(diamond, glyphColor, math.max(1, size * 0.075), 0)
-
-    local slash = create("Frame", {
-        Name = "GlyphSlash", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(size * 0.62, math.max(1.5, size * 0.08)),
-        BackgroundColor3 = glyphColor, BorderSizePixel = 0, Rotation = -45, ZIndex = zIndex + 2,
-    }, host)
-    corner(slash, 1)
-    return host
-end
-ThemeEngine.createHubGlyph = Theme.createHubGlyph
-
-local function bindSoftButton(button, hoverProps, hoverScale)
-    hoverScale = hoverScale or 1.035
-    local scale = create("UIScale", { Scale = 1 }, button)
-    local resting, hoveringProps = {}, {}
-    for propName in pairs(hoverProps or {}) do
-        local current = button[propName]
-        local themeKey = themeKeyForColor(current, propName, Theme)
-        resting[propName] = { value = current, themeKey = themeKey }
-        if themeKey then
-            if not ThemeRoleRegistry[button] then ThemeRoleRegistry[button] = {} end
-            ThemeRoleRegistry[button][propName] = themeKey
-        end
-        local hoverValue = hoverProps[propName]
-        hoveringProps[propName] = { value = hoverValue, themeKey = themeKeyForColor(hoverValue, propName, Theme) }
-    end
-    local function computeGoals(source)
-        local goals = {}
-        for propName, data in pairs(source) do
-            goals[propName] = (data.themeKey and Theme[data.themeKey]) or data.value
-        end
-        return goals
-    end
-    local hovering = false
-    button.MouseEnter:Connect(function()
-        hovering = true
-        tween(scale, { Scale = hoverScale }, 0.16, Enum.EasingStyle.Back)
-        tween(button, computeGoals(hoveringProps), 0.16)
-    end)
-    button.MouseLeave:Connect(function()
-        hovering = false
-        tween(scale, { Scale = 1 }, 0.16)
-        tween(button, computeGoals(resting), 0.16)
-    end)
-    button.MouseButton1Down:Connect(function() tween(scale, { Scale = 0.965 }, 0.07, Enum.EasingStyle.Quad) end)
-    button.MouseButton1Up:Connect(function() tween(scale, { Scale = hovering and hoverScale or 1 }, 0.13, Enum.EasingStyle.Back) end)
-    return scale
-end
-ThemeEngine.bindSoftButton = bindSoftButton
-
-local function styleScrollBar(scroller)
-    scroller.ScrollBarThickness = 4
-    scroller.ScrollBarImageColor3 = Theme.Border
-    scroller.ScrollBarImageTransparency = 0.52
-    scroller.MouseEnter:Connect(function() tween(scroller, { ScrollBarImageTransparency = 0.12 }, 0.18) end)
-    scroller.MouseLeave:Connect(function() tween(scroller, { ScrollBarImageTransparency = 0.52 }, 0.18) end)
-end
-ThemeEngine.styleScrollBar = styleScrollBar
-
-local function parseAppearanceRgb(value, fallback)
-    local red, green, blue = tostring(value or ""):match("^%s*(%d+)%s*,%s*(%d+)%s*,%s*(%d+)%s*$")
-    if not red then return fallback end
-    return Color3.fromRGB(
-        math.clamp(tonumber(red), 0, 255),
-        math.clamp(tonumber(green), 0, 255),
-        math.clamp(tonumber(blue), 0, 255)
-    )
-end
-
-local function resolvedAppearance()
-    if ThemeAppearance._ResolvedCache then return ThemeAppearance._ResolvedCache end
-
-    local appearance
-    if ThemeAppearance.Simple then
-        appearance = {
-            Glass = true, Transparency = 0.08, Gloss = 0.55, Gradient = false,
-            GradientRotation = 90, GradientStrength = 0,
-            GradientStart = Color3.new(1, 1, 1), GradientEnd = Color3.fromRGB(224, 228, 240),
-        }
-    elseif ThemeAppearance.Advanced then
-        appearance = {
-            Glass = ThemeAppearance.Glass == true,
-            Transparency = ThemeAppearance.Glass and math.clamp(tonumber(ThemeAppearance.Transparency) or 0.1, 0, 1) or 0,
-            Gloss = ThemeAppearance.Glass and math.clamp(tonumber(ThemeAppearance.Gloss) or 0.35, 0, 1) or 0,
-            Gradient = ThemeAppearance.Gradient == true,
-            GradientRotation = math.clamp(math.floor(tonumber(ThemeAppearance.GradientRotation) or 90), 0, 360),
-            GradientStrength = math.clamp(tonumber(ThemeAppearance.GradientStrength) or 0.18, 0, 1),
-            GradientStart = parseAppearanceRgb(ThemeAppearance.GradientStartRGB, Color3.new(1, 1, 1)),
-            GradientEnd = parseAppearanceRgb(ThemeAppearance.GradientEndRGB, Color3.fromRGB(224, 228, 240)),
-        }
-    else
-        appearance = { Glass = false, Transparency = 0, Gloss = 0, Gradient = false }
-    end
-    ThemeAppearance._ResolvedCache = appearance
-    return appearance
-end
-
-local function updateGlassEdge(obj, appearance)
-    local edge = obj:FindFirstChild("ThemeGlassStroke")
-    if not appearance.Glass then
-        if edge then edge:Destroy() end
-        return
-    end
-    local function styleEdge(strokeObject, currentAppearance)
-        currentAppearance = currentAppearance or appearance
-        strokeObject.Color = Theme.Border
-        strokeObject.Thickness = 1
-        strokeObject.Transparency = math.clamp(0.75 - (currentAppearance.Gloss * 0.45), 0.2, 0.9)
-    end
-    if edge then
-        styleEdge(edge)
-    elseif not obj:FindFirstChildOfClass("UIStroke") then
-        -- Wait one scheduler turn so a control's explicit border can be created first.
-        task.defer(function()
-            local currentAppearance = resolvedAppearance()
-            if not obj.Parent or not currentAppearance.Glass or obj:FindFirstChildOfClass("UIStroke") then return end
-            if obj.AbsoluteSize.X < 28 or obj.AbsoluteSize.Y < 20 then return end
-            local glassStroke = Instance.new("UIStroke")
-            glassStroke.Name = "ThemeGlassStroke"
-            glassStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-            glassStroke.Parent = obj
-            ThemeStrokeBase[glassStroke] = { Transparency = 0.75, Thickness = 1 }
-            ThemeRoleRegistry[glassStroke] = { Color = "Border" }
-            styleEdge(glassStroke, currentAppearance)
-        end)
-    end
-end
-
-applyAppearanceToObject = function(obj, appearance)
-    if not obj then return end
-    if obj:IsA("UIStroke") then
-        local base = ThemeStrokeBase[obj]
-        local parentRoles = obj.Parent and ThemeRoleRegistry[obj.Parent]
-        if not base or not parentRoles or not parentRoles.BackgroundColor3
-            or not ThemeSurfaceRoles[parentRoles.BackgroundColor3] then return end
-        appearance = appearance or resolvedAppearance()
-        obj.Transparency = math.clamp(base.Transparency - (appearance.Gloss * 0.3), 0, 1)
-        obj.Thickness = base.Thickness + (appearance.Gloss * 0.5)
-        return
-    end
-
-    if not obj:IsA("GuiObject") then return end
-    local roles = ThemeRoleRegistry[obj]
-    if not roles or not roles.BackgroundColor3 or not ThemeSurfaceRoles[roles.BackgroundColor3] then return end
-    local baseTransparency = ThemeBaseTransparency[obj]
-    if baseTransparency == nil or baseTransparency >= 0.75 then return end
-
-    appearance = appearance or resolvedAppearance()
-    obj.BackgroundTransparency = baseTransparency + ((1 - baseTransparency) * appearance.Transparency)
-    updateGlassEdge(obj, appearance)
-    if obj:IsA("Frame") then
-        local gradient = obj:FindFirstChild("ThemeSurfaceGradient")
-        if appearance.Gradient then
-            if not gradient and obj:FindFirstChildOfClass("UIGradient") then return end
-            if not gradient then
-                gradient = Instance.new("UIGradient")
-                gradient.Name = "ThemeSurfaceGradient"
-                gradient.Parent = obj
-            end
-            gradient.Rotation = appearance.GradientRotation
-            gradient.Color = ColorSequence.new(appearance.GradientStart, appearance.GradientEnd)
-            local strength = appearance.GradientStrength
-            gradient.Transparency = NumberSequence.new(1 - strength, 1 - (strength * 0.4))
-        elseif gradient then
-            gradient:Destroy()
+function ThemeEngine.refreshTextScaling()
+    local factor = ThemeEngine.getTextScaleFactor()
+    for inst, meta in pairs(ThemeTextRegistry) do
+        if inst and inst.Parent then
+            inst.TextSize = math.clamp(math.floor(meta.baseSize * factor + 0.5), 9, 36)
         end
     end
 end
-
-function ThemeEngine.setAppearanceSettings(settings)
-    settings = settings or {}
-    local wasAppearanceEnabled = ThemeAppearance.Simple or ThemeAppearance.Advanced
-    ThemeAppearance.Simple = settings.Simple == true
-    ThemeAppearance.Advanced = settings.Advanced == true and not ThemeAppearance.Simple
-    ThemeAppearance.Glass = settings.Glass == true
-    ThemeAppearance.Transparency = math.clamp(tonumber(settings.Transparency) or 0.1, 0, 1)
-    ThemeAppearance.Gloss = math.clamp(tonumber(settings.Gloss) or 0.35, 0, 1)
-    ThemeAppearance.Gradient = settings.Gradient ~= false
-    ThemeAppearance.GradientRotation = math.clamp(math.floor(tonumber(settings.GradientRotation) or 90), 0, 360)
-    ThemeAppearance.GradientStrength = math.clamp(tonumber(settings.GradientStrength) or 0.18, 0, 1)
-    ThemeAppearance.GradientStartRGB = tostring(settings.GradientStartRGB or "255, 255, 255")
-    ThemeAppearance.GradientEndRGB = tostring(settings.GradientEndRGB or "224, 228, 240")
-    ThemeAppearance._ResolvedCache = nil
-    if not wasAppearanceEnabled and not ThemeAppearance.Simple and not ThemeAppearance.Advanced then return end
-    local appearance = resolvedAppearance()
-    for obj in pairs(ThemeRoleRegistry) do
-        if obj and obj.Parent and not obj:IsA("UIStroke") then
-            applyAppearanceToObject(obj, appearance)
-        end
-    end
-    -- Reapply stroke styling after their parent surfaces have been visited.
-    for obj in pairs(ThemeStrokeBase) do
-        if obj and obj.Parent then applyAppearanceToObject(obj, appearance) end
-    end
-end
-ThemeEngine.getAppearanceSettings = function()
-    local appearance = resolvedAppearance()
-    return {
-        Simple = ThemeAppearance.Simple, Advanced = ThemeAppearance.Advanced, Glass = appearance.Glass,
-        Transparency = appearance.Transparency, Gloss = appearance.Gloss, Gradient = appearance.Gradient,
-        GradientRotation = appearance.GradientRotation, GradientStrength = appearance.GradientStrength,
-        GradientStartRGB = ThemeAppearance.GradientStartRGB, GradientEndRGB = ThemeAppearance.GradientEndRGB,
-    }
-end
-
 
 --============================================================
---// THEME RESOLUTION
+--// COLOR ROLE LOOKUP & BASE CONSTRUCTORS
 --============================================================
 local THEME_KEY_PRIORITY = {
-    BackgroundColor3 = { "Background", "Sidebar", "Panel", "PanelRaised", "Hover", "Selected", "Accent", "AccentHover", "AccentSoft", "RightBg", "SegmentedBg", "Danger", "White" },
-    TextColor3 = { "PrimaryText", "MutedText", "QuietText", "Accent", "AccentHover", "Danger", "White" },
-    ImageColor3 = { "MutedText", "PrimaryText", "QuietText", "Accent", "AccentHover", "White", "Danger" },
-    PlaceholderColor3 = { "QuietText", "MutedText", "PrimaryText" },
+    BackgroundColor3     = { "Background", "Sidebar", "Panel", "PanelRaised", "Hover", "Selected", "Accent", "AccentHover", "AccentSoft", "RightBg", "SegmentedBg", "Danger", "Success", "Warning", "White" },
+    TextColor3           = { "PrimaryText", "MutedText", "QuietText", "OnAccent", "Accent", "AccentHover", "Danger", "Success", "Warning", "White" },
+    ImageColor3          = { "MutedText", "PrimaryText", "QuietText", "OnAccent", "Accent", "AccentHover", "White", "Danger", "Success", "Warning" },
+    PlaceholderColor3    = { "QuietText", "MutedText", "PrimaryText" },
     ScrollBarImageColor3 = { "Border", "MutedText", "QuietText" },
-    BorderColor3 = { "Border", "Accent", "Danger" },
-    TextStrokeColor3 = { "Border", "Accent", "Danger", "PrimaryText", "White" },
-    Color = { "Accent", "AccentHover", "AccentSoft", "Border", "Danger", "MutedText", "QuietText", "PrimaryText", "White" },
-    Ambient = { "Background", "Sidebar", "Panel", "PanelRaised", "RightBg" },
-    LightColor = { "PrimaryText", "White", "Accent", "AccentHover" },
+    BorderColor3         = { "Border", "Accent", "Danger" },
+    TextStrokeColor3     = { "Border", "Accent", "Danger", "PrimaryText", "White" },
+    Color                = { "Accent", "AccentHover", "AccentSoft", "Border", "Danger", "Success", "Warning", "MutedText", "QuietText", "PrimaryText", "White", "GradA", "GradB", "GradC" },
 }
 
--- Preset keys are stable, so build the deterministic fallback order once rather
--- than sorting and allocating a key list for every color inspected at switch time.
 local THEME_COLOR_KEY_FALLBACK = {}
-for key, value in pairs(Themes.Dark or Theme) do
+for key, value in pairs(Themes.Violet) do
     if typeof(value) == "Color3" then
         THEME_COLOR_KEY_FALLBACK[#THEME_COLOR_KEY_FALLBACK + 1] = key
     end
 end
 table.sort(THEME_COLOR_KEY_FALLBACK)
 
-themeKeyForColor = function(c, propName, sourceTheme)
+local function themeKeyForColor(c, propName, sourceTheme)
     if typeof(c) ~= "Color3" then return nil end
     sourceTheme = sourceTheme or Theme
     local priority = THEME_KEY_PRIORITY[propName]
@@ -482,6 +209,696 @@ themeKeyForColor = function(c, propName, sourceTheme)
     return nil
 end
 
+local ThemeColorProperties = {
+    BackgroundColor3 = true, TextColor3 = true, ImageColor3 = true, Color = true,
+    PlaceholderColor3 = true, ScrollBarImageColor3 = true, BorderColor3 = true,
+    TextStrokeColor3 = true,
+}
+
+local function registerRole(inst, propName, roleName)
+    if not inst or not propName or not roleName then return end
+    local roles = ThemeRoleRegistry[inst]
+    if not roles then
+        roles = {}
+        ThemeRoleRegistry[inst] = roles
+    end
+    roles[propName] = roleName
+end
+ThemeEngine.registerRole = registerRole
+
+local function create(className, props, parent)
+    local inst = Instance.new(className)
+    local isText = className == "TextLabel" or className == "TextButton" or className == "TextBox"
+    local baseTextSize = isText and props and tonumber(props.TextSize) or nil
+    for k, v in pairs(props or {}) do
+        if k == "TextSize" and baseTextSize then
+            inst.TextSize = ThemeEngine.scaleTextSize(baseTextSize)
+        else
+            local ok, err = pcall(function() inst[k] = v end)
+            if not ok then
+                debugTrace("WARN", ("Could not set %s.%s: %s"):format(className, tostring(k), tostring(err)))
+            end
+        end
+    end
+    if baseTextSize then
+        ThemeTextRegistry[inst] = { baseSize = baseTextSize }
+    end
+    local roles = {}
+    for propName in pairs(ThemeColorProperties) do
+        local value = props and props[propName]
+        if typeof(value) == "Color3" then
+            local role = themeKeyForColor(value, propName, Theme)
+            if role then roles[propName] = role end
+        end
+    end
+    if next(roles) then ThemeRoleRegistry[inst] = roles end
+    if inst:IsA("UIGradient") and props and typeof(props.Color) == "ColorSequence" then
+        local gradientRoles = {}
+        for index, keypoint in ipairs(props.Color.Keypoints) do
+            local role = themeKeyForColor(keypoint.Value, "Color", Theme)
+            if role then gradientRoles[index] = role end
+        end
+        if next(gradientRoles) then
+            ThemeGradientRoleRegistry[inst] = { roles = gradientRoles, keypointCount = #props.Color.Keypoints }
+        end
+    end
+    if parent then inst.Parent = parent end
+    return inst
+end
+
+local function removeTrackedColorTween(instance, record)
+    local records = ActiveColorTweens[instance]
+    if not records then return end
+    for index = #records, 1, -1 do
+        if records[index] == record then table.remove(records, index); break end
+    end
+    if #records == 0 then ActiveColorTweens[instance] = nil end
+end
+
+local function cancelColorProps(instance, goals)
+    local records = ActiveColorTweens[instance]
+    if not records then return end
+    for i = #records, 1, -1 do
+        local rec = records[i]
+        for prop in pairs(goals) do
+            if rec.properties[prop] then
+                pcall(function() rec.tween:Cancel() end)
+                break
+            end
+        end
+    end
+end
+
+local function tween(instance, goals, duration, style, direction)
+    if not instance or not instance.Parent then return nil end
+    cancelColorProps(instance, goals)
+    if isReducedMotion() then
+        for k, v in pairs(goals) do
+            pcall(function() instance[k] = v end)
+        end
+        return nil
+    end
+    local info = TweenInfo.new(duration or 0.18, style or Enum.EasingStyle.Quart, direction or Enum.EasingDirection.Out)
+    local anim = TweenService:Create(instance, info, goals)
+    local properties = {}
+    for property in pairs(goals) do
+        if ThemeColorProperties[property] then properties[property] = true end
+    end
+    if next(properties) then
+        local record = { tween = anim, properties = properties }
+        local records = ActiveColorTweens[instance]
+        if not records then records = {}; ActiveColorTweens[instance] = records end
+        records[#records + 1] = record
+        anim.Completed:Connect(function() removeTrackedColorTween(instance, record) end)
+    end
+    anim:Play()
+    return anim
+end
+
+local function corner(parent, radius)
+    return create("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+local function stroke(parent, color, thickness, transparency)
+    return create("UIStroke", {
+        Color = color or Theme.Border,
+        Thickness = thickness or 1,
+        Transparency = transparency or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, parent)
+end
+local function padding(parent, l, r, t, b)
+    return create("UIPadding", {
+        PaddingLeft = UDim.new(0, l or 0), PaddingRight = UDim.new(0, r or 0),
+        PaddingTop = UDim.new(0, t or 0), PaddingBottom = UDim.new(0, b or 0),
+    }, parent)
+end
+local function viewportSize()
+    local cam = workspace.CurrentCamera
+    return cam and cam.ViewportSize or Vector2.new(1280, 720)
+end
+
+ThemeEngine.create = create
+ThemeEngine.tween = tween
+ThemeEngine.corner = corner
+ThemeEngine.stroke = stroke
+ThemeEngine.padding = padding
+ThemeEngine.viewportSize = viewportSize
+
+--============================================================
+--// UNIFIED GLASS & SOLID SURFACE ENGINE
+--============================================================
+local function isGlassTransparent()
+    return type(AI) ~= "table" or AI.GlassTransparency ~= false
+end
+ThemeEngine.isGlassTransparent = isGlassTransparent
+
+local SURFACE_SPECS = {
+    root = {
+        glassTrans = 0.08, solidTrans = 0, role = "Background",
+        rimGlassDark = 0.42, rimGlassLight = 0.32, rimSolid = 0.15,
+    },
+    rail = {
+        glassTrans = 0.34, solidTrans = 0, role = "Sidebar",
+        rimGlassDark = 0.80, rimGlassLight = 0.52, rimSolid = 0.30,
+    },
+    card = {
+        glassTrans = 0.24, solidTrans = 0, role = "Panel",
+        rimGlassDark = 0.84, rimGlassLight = 0.58, rimSolid = 0.32,
+    },
+    well = {
+        glassTrans = 0.28, solidTrans = 0, role = "PanelRaised",
+        rimGlassDark = 0.82, rimGlassLight = 0.55, rimSolid = 0.28,
+    },
+    segmented = {
+        glassTrans = 0.32, solidTrans = 0, role = "SegmentedBg",
+        rimGlassDark = 0.82, rimGlassLight = 0.55, rimSolid = 0.28,
+    },
+    popup = {
+        glassTrans = 0.08, solidTrans = 0, role = "PanelRaised",
+        rimGlassDark = 0.74, rimGlassLight = 0.46, rimSolid = 0.14,
+    },
+    pill = {
+        glassTrans = 0.46, solidTrans = 0, role = "PanelRaised",
+        rimGlassDark = 0.85, rimGlassLight = 0.58, rimSolid = 0.35,
+    },
+    bubbleUser = {
+        glassTrans = 0.18, solidTrans = 0, role = "AccentSoft",
+        rimGlassDark = 0.55, rimGlassLight = 0.42, rimSolid = 0.32, rimRole = "Accent",
+    },
+}
+
+local function applySurfaceInstance(obj, specMeta)
+    if not obj or not obj.Parent then return end
+    local spec = SURFACE_SPECS[specMeta.tier] or SURFACE_SPECS.card
+    local glass = isGlassTransparent()
+    local highContrast = type(AI) == "table" and AI.HighContrast == true
+    local role = specMeta.roleOverride or spec.role
+
+    if specMeta.tier == "root" then
+        if glass then
+            obj.BackgroundColor3 = Color3.new(1, 1, 1)
+            obj.BackgroundTransparency = highContrast and 0.03 or spec.glassTrans
+        else
+            obj.BackgroundColor3 = Theme[role] or Theme.Background
+            obj.BackgroundTransparency = 0
+        end
+        if specMeta.backdropGradient then
+            specMeta.backdropGradient.Enabled = glass
+            if glass then
+                specMeta.backdropGradient.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, Theme.GradA),
+                    ColorSequenceKeypoint.new(0.55, Theme.GradB),
+                    ColorSequenceKeypoint.new(1, Theme.GradC),
+                })
+            end
+        end
+    else
+        obj.BackgroundColor3 = Theme[role] or Theme.Panel
+        if specMeta.hiddenWhenIdle then
+            -- Surfaces that start transparent until hovered/selected only switch color role
+        else
+            obj.BackgroundTransparency = glass and (highContrast and math.max(0.06, spec.glassTrans - 0.14) or spec.glassTrans) or spec.solidTrans
+        end
+    end
+
+    if specMeta.stroke then
+        local st = specMeta.stroke
+        if spec.rimRole then
+            st.Color = Theme[spec.rimRole] or Theme.Accent
+            registerRole(st, "Color", spec.rimRole)
+        elseif glass and not highContrast then
+            st.Color = Theme.IsLight and Theme.Border or Theme.White
+            registerRole(st, "Color", Theme.IsLight and "Border" or "White")
+        else
+            st.Color = Theme.Border
+            registerRole(st, "Color", "Border")
+        end
+        local baseT = glass and (Theme.IsLight and spec.rimGlassLight or spec.rimGlassDark) or spec.rimSolid
+        if highContrast then
+            st.Thickness = specMeta.tier == "root" and 2 or 1.5
+            st.Transparency = glass and math.min(baseT, 0.25) or 0
+        else
+            st.Thickness = 1
+            st.Transparency = baseT
+        end
+        if specMeta.rimGradient then
+            specMeta.rimGradient.Enabled = glass and not highContrast
+        end
+    end
+end
+
+function ThemeEngine.registerSurface(obj, tier, opts)
+    opts = opts or {}
+    local spec = SURFACE_SPECS[tier] or SURFACE_SPECS.card
+    local role = opts.role or spec.role
+    if tier ~= "root" then
+        registerRole(obj, "BackgroundColor3", role)
+    end
+    local st = opts.stroke
+    if not st and opts.withRim ~= false then
+        st = create("UIStroke", {
+            Name = "SurfaceStroke",
+            Color = Theme.Border,
+            Thickness = 1,
+            Transparency = 0.5,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        }, obj)
+    end
+    local rimGrad = opts.rimGradient
+    if st and opts.withRimGradient and not rimGrad then
+        rimGrad = Instance.new("UIGradient")
+        rimGrad.Name = "SurfaceRimGradient"
+        rimGrad.Rotation = 90
+        rimGrad.Transparency = NumberSequence.new(0, 0.72)
+        rimGrad.Parent = st
+    end
+    local meta = {
+        tier = tier,
+        roleOverride = opts.role,
+        stroke = st,
+        rimGradient = rimGrad,
+        backdropGradient = opts.backdropGradient,
+        hiddenWhenIdle = opts.hiddenWhenIdle == true,
+    }
+    SurfaceRegistry[obj] = meta
+    applySurfaceInstance(obj, meta)
+    return st
+end
+
+function ThemeEngine.refreshAllSurfaces()
+    for obj, meta in pairs(SurfaceRegistry) do
+        if obj and obj.Parent then
+            applySurfaceInstance(obj, meta)
+        end
+    end
+end
+
+--============================================================
+--// GAMEPAD SELECTION RING
+--============================================================
+local selectionTemplate
+local function getSelectionObject()
+    if selectionTemplate and selectionTemplate.Parent then return selectionTemplate end
+    local box = Instance.new("Frame")
+    box.Name = "ThemeFocusRing"
+    box.BackgroundTransparency = 1
+    box.BorderSizePixel = 0
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, RADIUS.md)
+    c.Parent = box
+    local s = Instance.new("UIStroke")
+    s.Color = Theme.Accent
+    s.Thickness = 2
+    s.Transparency = 0
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = box
+    registerRole(s, "Color", "Accent")
+    selectionTemplate = box
+    return box
+end
+
+function ThemeEngine.makeSelectable(guiObj, selectable)
+    if not guiObj or not guiObj:IsA("GuiObject") then return end
+    guiObj.Selectable = selectable ~= false
+    if guiObj.Selectable then
+        pcall(function() guiObj.SelectionImageObject = getSelectionObject() end)
+    end
+end
+
+--============================================================
+--// SHARP VECTOR GEOMETRIC ICON SYSTEM (NO ASSET IDS)
+--============================================================
+local Icons = {}
+ThemeEngine.Icons = Icons
+
+local function makeBar(parent, size, pos, rot, colorRole, zIndex, radius)
+    return create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = pos or UDim2.fromScale(0.5, 0.5),
+        Size = size,
+        Rotation = rot or 0,
+        BackgroundColor3 = Theme[colorRole or "MutedText"] or Theme.MutedText,
+        BorderSizePixel = 0,
+        ZIndex = zIndex or 8,
+    }, parent)
+end
+
+local function makeRing(parent, size, pos, thickness, colorRole, zIndex, cornerPx)
+    local ring = create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = pos or UDim2.fromScale(0.5, 0.5),
+        Size = size,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = zIndex or 8,
+    }, parent)
+    corner(ring, cornerPx or 99)
+    stroke(ring, Theme[colorRole or "MutedText"] or Theme.MutedText, thickness or 1.6, 0)
+    return ring
+end
+
+function Icons.build(name, parent, opts)
+    opts = opts or {}
+    local sz = opts.size or 16
+    local role = opts.colorRole or "MutedText"
+    local z = opts.zIndex or 8
+    local strokeW = math.max(1.5, math.floor(sz * 0.11 * 10 + 0.5) / 10)
+
+    local host = create("Frame", {
+        Name = "Icon_" .. tostring(name),
+        AnchorPoint = opts.centered ~= false and Vector2.new(0.5, 0.5) or Vector2.new(0, 0),
+        Position = opts.position or (opts.centered ~= false and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 0, 0, 0)),
+        Size = UDim2.fromOffset(sz, sz),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = z,
+    }, parent)
+
+    if name == "hub" then
+        local d = math.max(7, math.floor(sz * 0.52))
+        local diamond = create("Frame", {
+            Name = "GlyphDiamond", AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(d, d),
+            BackgroundTransparency = 1, BorderSizePixel = 0, Rotation = 45, ZIndex = z + 1,
+        }, host)
+        corner(diamond, math.max(1, math.floor(sz * 0.1)))
+        stroke(diamond, Theme[role], math.max(1.3, sz * 0.085), 0)
+        local slash = makeBar(host, UDim2.fromOffset(sz * 0.68, math.max(1.6, sz * 0.1)), UDim2.fromScale(0.5, 0.5), -45, role, z + 2)
+        corner(slash, 2)
+    elseif name == "menu" then
+        local w = math.floor(sz * 0.72)
+        local h = math.max(1.6, strokeW)
+        corner(makeBar(host, UDim2.fromOffset(w, h), UDim2.new(0.5, 0, 0.28, 0), 0, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(w * 0.78), h), UDim2.new(0.5, -math.floor(w * 0.11), 0.5, 0), 0, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(w, h), UDim2.new(0.5, 0, 0.72, 0), 0, role, z + 1), 2)
+    elseif name == "search" then
+        local d = math.floor(sz * 0.52)
+        makeRing(host, UDim2.fromOffset(d, d), UDim2.new(0.42, 0, 0.42, 0), strokeW, role, z + 1, 99)
+        local stem = makeBar(host, UDim2.fromOffset(math.floor(sz * 0.34), strokeW), UDim2.new(0.71, 0, 0.71, 0), 45, role, z + 1)
+        corner(stem, 2)
+    elseif name == "folder" then
+        local tab = makeBar(host, UDim2.fromOffset(math.floor(sz * 0.38), math.max(2, math.floor(sz * 0.16))), UDim2.new(0.32, 0, 0.25, 0), 0, role, z + 1)
+        corner(tab, 2)
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.78), math.floor(sz * 0.56)), UDim2.new(0.5, 0, 0.56, 0), strokeW, role, z + 1, 3)
+    elseif name == "plus" then
+        local len = math.floor(sz * 0.68)
+        corner(makeBar(host, UDim2.fromOffset(len, strokeW), UDim2.fromScale(0.5, 0.5), 0, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(strokeW, len), UDim2.fromScale(0.5, 0.5), 0, role, z + 1), 2)
+    elseif name == "close" then
+        local len = math.floor(sz * 0.72)
+        corner(makeBar(host, UDim2.fromOffset(len, strokeW), UDim2.fromScale(0.5, 0.5), 45, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(len, strokeW), UDim2.fromScale(0.5, 0.5), -45, role, z + 1), 2)
+    elseif name == "minimize" then
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.62), strokeW), UDim2.new(0.5, 0, 0.54, 0), 0, role, z + 1), 2)
+    elseif name == "maximize" then
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.58), math.floor(sz * 0.58)), UDim2.fromScale(0.5, 0.5), strokeW, role, z + 1, 3)
+    elseif name == "chevronLeft" or name == "chevronRight" or name == "chevronDown" or name == "chevronUp" then
+        local arm = math.floor(sz * 0.40)
+        if name == "chevronLeft" then
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.46, 0, 0.37, 0), -45, role, z + 1), 2)
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.46, 0, 0.63, 0), 45, role, z + 1), 2)
+        elseif name == "chevronRight" then
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.54, 0, 0.37, 0), 45, role, z + 1), 2)
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.54, 0, 0.63, 0), -45, role, z + 1), 2)
+        elseif name == "chevronDown" then
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.37, 0, 0.52, 0), 45, role, z + 1), 2)
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.63, 0, 0.52, 0), -45, role, z + 1), 2)
+        else
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.37, 0, 0.48, 0), -45, role, z + 1), 2)
+            corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.63, 0, 0.48, 0), 45, role, z + 1), 2)
+        end
+    elseif name == "send" then
+        local stem = makeBar(host, UDim2.fromOffset(strokeW, math.floor(sz * 0.62)), UDim2.new(0.5, 0, 0.54, 0), 0, role, z + 1)
+        corner(stem, 2)
+        local wing = math.floor(sz * 0.38)
+        corner(makeBar(host, UDim2.fromOffset(wing, strokeW), UDim2.new(0.37, 0, 0.34, 0), -45, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(wing, strokeW), UDim2.new(0.63, 0, 0.34, 0), 45, role, z + 1), 2)
+    elseif name == "stop" then
+        local sq = makeBar(host, UDim2.fromOffset(math.floor(sz * 0.52), math.floor(sz * 0.52)), UDim2.fromScale(0.5, 0.5), 0, role, z + 1)
+        corner(sq, 3)
+    elseif name == "more" then
+        local dot = math.max(2, math.floor(sz * 0.16))
+        corner(makeBar(host, UDim2.fromOffset(dot, dot), UDim2.new(0.24, 0, 0.5, 0), 0, role, z + 1), 99)
+        corner(makeBar(host, UDim2.fromOffset(dot, dot), UDim2.new(0.50, 0, 0.5, 0), 0, role, z + 1), 99)
+        corner(makeBar(host, UDim2.fromOffset(dot, dot), UDim2.new(0.76, 0, 0.5, 0), 0, role, z + 1), 99)
+    elseif name == "effort" then
+        local d = math.floor(sz * 0.54)
+        local outer = makeRing(host, UDim2.fromOffset(d, d), UDim2.fromScale(0.5, 0.5), strokeW, role, z + 1, 2)
+        outer.Rotation = 45
+        local core = makeBar(host, UDim2.fromOffset(math.max(3, math.floor(sz * 0.24)), math.max(3, math.floor(sz * 0.24))), UDim2.fromScale(0.5, 0.5), 45, role, z + 2)
+        corner(core, 1)
+    elseif name == "scripts" then
+        local w = math.floor(sz * 0.68)
+        makeRing(host, UDim2.fromOffset(w, math.floor(sz * 0.58)), UDim2.new(0.5, 0, 0.46, 0), strokeW, role, z + 1, 3)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(w * 0.55), strokeW), UDim2.new(0.5, 0, 0.46, 0), 0, role, z + 2), 2)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(w * 0.72), strokeW), UDim2.new(0.5, 0, 0.84, 0), 0, role, z + 1), 2)
+    elseif name == "chat" then
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.76), math.floor(sz * 0.58)), UDim2.new(0.5, 0, 0.45, 0), strokeW, role, z + 1, 4)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.42), strokeW), UDim2.new(0.48, 0, 0.45, 0), 0, role, z + 2), 2)
+        local tail = makeBar(host, UDim2.fromOffset(math.floor(sz * 0.24), strokeW), UDim2.new(0.32, 0, 0.78, 0), -45, role, z + 1)
+        corner(tail, 2)
+    elseif name == "code" then
+        local arm = math.floor(sz * 0.34)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.32, 0, 0.38, 0), 45, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.32, 0, 0.58, 0), -45, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.34), strokeW), UDim2.new(0.68, 0, 0.68, 0), 0, role, z + 1), 2)
+    elseif name == "settings" then
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.64), math.floor(sz * 0.64)), UDim2.fromScale(0.5, 0.5), strokeW, role, z + 1, 99)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.24), math.floor(sz * 0.24)), UDim2.fromScale(0.5, 0.5), 0, role, z + 2), 99)
+    elseif name == "copy" then
+        local box = math.floor(sz * 0.52)
+        makeRing(host, UDim2.fromOffset(box, box), UDim2.new(0.60, 0, 0.40, 0), strokeW, role, z + 1, 2)
+        makeRing(host, UDim2.fromOffset(box, box), UDim2.new(0.40, 0, 0.60, 0), strokeW, role, z + 2, 2)
+    elseif name == "play" then
+        local arm = math.floor(sz * 0.44)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.56, 0, 0.36, 0), 40, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.56, 0, 0.64, 0), -40, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(strokeW, math.floor(sz * 0.56)), UDim2.new(0.32, 0, 0.5, 0), 0, role, z + 1), 2)
+    elseif name == "check" then
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.30), strokeW), UDim2.new(0.33, 0, 0.58, 0), 45, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.56), strokeW), UDim2.new(0.60, 0, 0.46, 0), -45, role, z + 1), 2)
+    elseif name == "filter" then
+        local h = math.max(1.5, strokeW)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.76), h), UDim2.new(0.5, 0, 0.28, 0), 0, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.52), h), UDim2.new(0.5, 0, 0.50, 0), 0, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.28), h), UDim2.new(0.5, 0, 0.72, 0), 0, role, z + 1), 2)
+    elseif name == "mute" or name == "bell" then
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.54), math.floor(sz * 0.56)), UDim2.new(0.5, 0, 0.46, 0), strokeW, role, z + 1, 5)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.68), strokeW), UDim2.new(0.5, 0, 0.74, 0), 0, role, z + 1), 2)
+        if name == "mute" then
+            corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.84), strokeW), UDim2.fromScale(0.5, 0.5), -45, "Danger", z + 3), 2)
+        end
+    elseif name == "jumpDown" then
+        corner(makeBar(host, UDim2.fromOffset(strokeW, math.floor(sz * 0.58)), UDim2.new(0.5, 0, 0.44, 0), 0, role, z + 1), 2)
+        local arm = math.floor(sz * 0.36)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.38, 0, 0.64, 0), 45, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.62, 0, 0.64, 0), -45, role, z + 1), 2)
+    elseif name == "warning" then
+        local d = math.floor(sz * 0.62)
+        local diamond = makeRing(host, UDim2.fromOffset(d, d), UDim2.fromScale(0.5, 0.5), strokeW, role, z + 1, 3)
+        diamond.Rotation = 45
+        corner(makeBar(host, UDim2.fromOffset(strokeW, math.floor(sz * 0.28)), UDim2.new(0.5, 0, 0.42, 0), 0, role, z + 2), 2)
+        corner(makeBar(host, UDim2.fromOffset(strokeW, strokeW), UDim2.new(0.5, 0, 0.66, 0), 0, role, z + 2), 99)
+    elseif name == "trash" then
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.72), strokeW), UDim2.new(0.5, 0, 0.28, 0), 0, role, z + 1), 2)
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.52), math.floor(sz * 0.48)), UDim2.new(0.5, 0, 0.58, 0), strokeW, role, z + 1, 2)
+    elseif name == "accessibility" then
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.72), math.floor(sz * 0.72)), UDim2.fromScale(0.5, 0.5), strokeW, role, z + 1, 99)
+        corner(makeBar(host, UDim2.fromOffset(math.floor(sz * 0.38), strokeW), UDim2.new(0.5, 0, 0.44, 0), 0, role, z + 2), 2)
+        corner(makeBar(host, UDim2.fromOffset(strokeW, math.floor(sz * 0.34)), UDim2.new(0.5, 0, 0.54, 0), 0, role, z + 2), 2)
+    end
+
+    return host
+end
+
+function Icons.recolor(host, role)
+    if not host then return end
+    local target = Theme[role] or Theme.MutedText
+    for _, desc in ipairs(host:GetDescendants()) do
+        if desc:IsA("Frame") and desc.BackgroundTransparency < 1 then
+            desc.BackgroundColor3 = target
+            registerRole(desc, "BackgroundColor3", role)
+        elseif desc:IsA("UIStroke") then
+            desc.Color = target
+            registerRole(desc, "Color", role)
+        end
+    end
+end
+
+--============================================================
+--// INTERACTIVE BUTTON HELPERS
+--============================================================
+local function bindSoftButton(button, hoverProps, hoverScale)
+    hoverScale = hoverScale or 1.03
+    local scale = create("UIScale", { Scale = 1 }, button)
+    local resting, hoveringProps = {}, {}
+    for propName in pairs(hoverProps or {}) do
+        local current = button[propName]
+        local themeKey = themeKeyForColor(current, propName, Theme)
+        resting[propName] = { value = current, themeKey = themeKey }
+        if themeKey then registerRole(button, propName, themeKey) end
+        local hoverValue = hoverProps[propName]
+        hoveringProps[propName] = { value = hoverValue, themeKey = themeKeyForColor(hoverValue, propName, Theme) }
+    end
+    local function computeGoals(source)
+        local goals = {}
+        for propName, data in pairs(source) do
+            goals[propName] = (data.themeKey and Theme[data.themeKey]) or data.value
+        end
+        return goals
+    end
+    local hovering = false
+    button.MouseEnter:Connect(function()
+        hovering = true
+        tween(scale, { Scale = hoverScale }, 0.14, Enum.EasingStyle.Quart)
+        tween(button, computeGoals(hoveringProps), 0.14)
+    end)
+    button.MouseLeave:Connect(function()
+        hovering = false
+        tween(scale, { Scale = 1 }, 0.14)
+        tween(button, computeGoals(resting), 0.14)
+    end)
+    button.MouseButton1Down:Connect(function()
+        tween(scale, { Scale = 0.95 }, 0.06, Enum.EasingStyle.Quad)
+    end)
+    button.MouseButton1Up:Connect(function()
+        tween(scale, { Scale = hovering and hoverScale or 1 }, 0.12, Enum.EasingStyle.Quart)
+    end)
+    button.SelectionGained:Connect(function()
+        tween(scale, { Scale = hoverScale }, 0.12, Enum.EasingStyle.Quart)
+    end)
+    button.SelectionLost:Connect(function()
+        tween(scale, { Scale = 1 }, 0.12)
+    end)
+    ThemeEngine.makeSelectable(button, true)
+    return scale
+end
+ThemeEngine.bindSoftButton = bindSoftButton
+
+function ThemeEngine.createIconButton(parent, opts)
+    opts = opts or {}
+    local sz = opts.size or 30
+    local btn = create("TextButton", {
+        Name = opts.name or "IconButton",
+        Size = UDim2.fromOffset(sz, sz),
+        BackgroundColor3 = Theme[opts.bgRole or "PanelRaised"],
+        BackgroundTransparency = opts.idleTransparency or 0.45,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+        LayoutOrder = opts.order or 1,
+        ZIndex = opts.zIndex or 8,
+    }, parent)
+    corner(btn, opts.radius or RADIUS.sm)
+    ThemeEngine.registerSurface(btn, "pill", {
+        role = opts.bgRole or "PanelRaised",
+        hiddenWhenIdle = true,
+        withRimGradient = false,
+    })
+    local iconHost = Icons.build(opts.icon, btn, {
+        size = opts.iconSize or math.floor(sz * 0.52),
+        colorRole = opts.iconRole or "MutedText",
+        zIndex = (opts.zIndex or 8) + 1,
+    })
+    local scale = bindSoftButton(btn, {
+        BackgroundColor3 = Theme[opts.hoverRole or "Hover"],
+        BackgroundTransparency = 0.12,
+    }, 1.05)
+    btn.MouseEnter:Connect(function()
+        Icons.recolor(iconHost, opts.hoverIconRole or "PrimaryText")
+    end)
+    btn.MouseLeave:Connect(function()
+        Icons.recolor(iconHost, opts.iconRole or "MutedText")
+    end)
+    return btn, iconHost, scale
+end
+
+Theme.createHubGlyph = function(parent, size, zIndex, color, centered)
+    local role = (color and themeKeyForColor(color, "BackgroundColor3", Theme)) or "Accent"
+    return Icons.build("hub", parent, {
+        size = size,
+        zIndex = zIndex,
+        colorRole = role,
+        centered = centered ~= false,
+    })
+end
+ThemeEngine.createHubGlyph = Theme.createHubGlyph
+
+local function styleScrollBar(scroller)
+    scroller.ScrollBarThickness = 4
+    scroller.ScrollBarImageColor3 = Theme.Border
+    scroller.ScrollBarImageTransparency = 0.45
+    scroller.MouseEnter:Connect(function() tween(scroller, { ScrollBarImageTransparency = 0.1 }, 0.16) end)
+    scroller.MouseLeave:Connect(function() tween(scroller, { ScrollBarImageTransparency = 0.45 }, 0.16) end)
+end
+ThemeEngine.styleScrollBar = styleScrollBar
+
+--============================================================
+--// UNIFIED TOAST NOTIFICATIONS
+--============================================================
+function ThemeEngine.Notify(text, kind, duration)
+    if kind ~= "error" and kind ~= "warning" and type(AI) == "table" and AI.ChatMuteNotifications == true then
+        return
+    end
+    local rootGui = UIRefs and UIRefs.ScreenGui
+    if not rootGui or not rootGui.Parent then return end
+    local toasts = UIRefs.ToastContainer
+    if not toasts or not toasts.Parent then return end
+
+    local accentRole = (kind == "error" and "Danger")
+        or (kind == "warning" and "Warning")
+        or (kind == "success" and "Success")
+        or "Accent"
+
+    local toast = create("CanvasGroup", {
+        Name = "HubToast",
+        GroupTransparency = 1,
+        BackgroundColor3 = Theme.PanelRaised,
+        BackgroundTransparency = isGlassTransparent() and 0.10 or 0,
+        BorderSizePixel = 0,
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Size = UDim2.new(1, 0, 0, 0),
+        ZIndex = 160,
+    }, toasts)
+    corner(toast, RADIUS.md)
+    ThemeEngine.registerSurface(toast, "popup", { withRimGradient = true })
+
+    local bar = create("Frame", {
+        Position = UDim2.new(0, 0, 0, 8),
+        Size = UDim2.new(0, 3, 1, -16),
+        BackgroundColor3 = Theme[accentRole],
+        BorderSizePixel = 0,
+        ZIndex = 162,
+    }, toast)
+    corner(bar, 2)
+
+    padding(toast, 14, 14, 10, 10)
+    create("TextLabel", {
+        Position = UDim2.new(0, 6, 0, 0),
+        Size = UDim2.new(1, -6, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Font = Theme.FontMedium,
+        Text = tostring(text),
+        TextColor3 = Theme.PrimaryText,
+        TextSize = 12,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 162,
+    }, toast)
+
+    tween(toast, { GroupTransparency = 0 }, 0.20, Enum.EasingStyle.Quart)
+    task.delay(duration or 2.8, function()
+        if not toast.Parent then return end
+        local tw = tween(toast, { GroupTransparency = 1 }, 0.22, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+        if tw then tw.Completed:Wait() end
+        if toast.Parent then toast:Destroy() end
+    end)
+end
+
+--============================================================
+--// THEME RESOLUTION & TRANSITIONS
+--============================================================
 local THEME_PRESET_NAMES = {}
 for presetName in pairs(Themes) do
     THEME_PRESET_NAMES[#THEME_PRESET_NAMES + 1] = presetName
@@ -492,9 +909,7 @@ local function themeKeyForPaletteColor(color, propName, preferredRole)
     if typeof(color) ~= "Color3" then return nil end
     if preferredRole then
         for _, presetName in ipairs(THEME_PRESET_NAMES) do
-            if Themes[presetName][preferredRole] == color then
-                return preferredRole
-            end
+            if Themes[presetName][preferredRole] == color then return preferredRole end
         end
     end
     for _, presetName in ipairs(THEME_PRESET_NAMES) do
@@ -514,89 +929,46 @@ local function collectThemeChanges(root, oldTheme, newTheme, preserveInFlightRol
     }
     if not root then return changes, misses, stats end
 
-    local function addRoleExample(list, obj, property, previousRole, resolvedRole, color)
-        if #list >= 5 then return end
-        list[#list + 1] = {
-            path = pathOf(obj), property = property, previousRole = previousRole,
-            resolvedRole = resolvedRole, color = tostring(color),
-        }
-    end
-
-    local function recordRecovery(obj, property, previousRole, resolvedRole, color)
-        stats.recoveredRoles += 1
-        addRoleExample(stats.recoveryExamples, obj, property, previousRole, resolvedRole, color)
-    end
-
     local function collectProperty(obj, property)
-        if property == "BackgroundColor3" and obj:GetAttribute("GlassShellBackdropActive") == true then
+        if property == "BackgroundColor3" and obj.Name == "MainWindow" and isGlassTransparent() then
             return
         end
         stats.colorPropertiesRead += 1
-        -- A bad or unsupported property name must never abort the whole theme scan.
         local ok, current = pcall(function() return obj[property] end)
-        if not ok then
-            stats.unsupportedPropertyReads += 1
-            return
-        end
-        if typeof(current) ~= "Color3" then
-            stats.nonColorProperties += 1
-            return
-        end
+        if not ok then stats.unsupportedPropertyReads += 1; return end
+        if typeof(current) ~= "Color3" then stats.nonColorProperties += 1; return end
 
         local roles = ThemeRoleRegistry[obj]
         local role = roles and roles[property]
-        local registeredRole = role
         local currentRole = themeKeyForColor(current, property, oldTheme)
         if role and oldTheme[role] ~= current then
             if currentRole then
                 role = currentRole
-                if role ~= registeredRole then
-                    recordRecovery(obj, property, registeredRole, role, current)
-                end
             elseif not preserveInFlightRoles then
-                local recoveredRole = themeKeyForPaletteColor(current, property, role)
-                if recoveredRole then
-                    role = recoveredRole
-                    if role ~= registeredRole then
-                        recordRecovery(obj, property, registeredRole, role, current)
-                    end
+                local recovered = themeKeyForPaletteColor(current, property, role)
+                if recovered then
+                    role = recovered
+                    stats.recoveredRoles += 1
                 else
-                    -- Keep a registered semantic role when a transient color does not
-                    -- exactly match a preset (for example during hover or appearance effects).
-                    role = registeredRole
                     stats.preservedRoles += 1
                 end
             end
         end
         if not role then
-            role = currentRole
-            if not role then
-                role = themeKeyForPaletteColor(current, property)
-                if role then recordRecovery(obj, property, nil, role, current) end
-            end
+            role = currentRole or themeKeyForPaletteColor(current, property)
+            if role then stats.recoveredRoles += 1 end
         end
 
         if role and newTheme[role] then
             stats.resolvedColorRoles += 1
-            if not roles then
-                roles = {}
-                ThemeRoleRegistry[obj] = roles
-            end
+            if not roles then roles = {}; ThemeRoleRegistry[obj] = roles end
             roles[property] = role
             local target = newTheme[role]
             if target ~= current then
-                changes[#changes + 1] = {
-                    object = obj,
-                    property = property,
-                    from = current,
-                    to = target,
-                }
+                changes[#changes + 1] = { object = obj, property = property, from = current, to = target }
             end
-        elseif role and #misses < 60 then
-            misses[#misses + 1] = {
-                path = pathOf(obj), prop = property, color = current,
-                role = role, reason = "theme preset is missing a registered role",
-            }
+        elseif role and #misses < 40 then
+            misses[#misses + 1] = { path = pathOf(obj), prop = property, role = role }
         end
     end
 
@@ -604,93 +976,44 @@ local function collectThemeChanges(root, oldTheme, newTheme, preserveInFlightRol
         stats.gradientsScanned += 1
         local current = obj.Color
         if typeof(current) ~= "ColorSequence" then return end
-
         local keypoints = current.Keypoints
         local registered = ThemeGradientRoleRegistry[obj]
         local registeredRoles = registered and registered.roles
-        local nextRoles = {}
-        local targets = {}
-        local changed = false
-
-        for index, keypoint in ipairs(keypoints) do
-            local role = registeredRoles and registeredRoles[index]
-            local registeredRole = role
-            local currentRole = themeKeyForColor(keypoint.Value, "Color", oldTheme)
-            if role and oldTheme[role] ~= keypoint.Value then
-                if currentRole then
-                    role = currentRole
-                    if role ~= registeredRole then
-                        recordRecovery(obj, "Color[" .. index .. "]", registeredRole, role, keypoint.Value)
-                    end
-                elseif not preserveInFlightRoles then
-                    local recoveredRole = themeKeyForPaletteColor(keypoint.Value, "Color", role)
-                    if recoveredRole then
-                        role = recoveredRole
-                        if role ~= registeredRole then
-                            recordRecovery(obj, "Color[" .. index .. "]", registeredRole, role, keypoint.Value)
-                        end
-                    else
-                        -- Keep tracking gradient keypoints whose colors are between presets.
-                        role = registeredRole
-                        stats.preservedRoles += 1
-                    end
-                end
-            end
-            if not role then
-                role = currentRole
-                if not role then
-                    role = themeKeyForPaletteColor(keypoint.Value, "Color")
-                    if role then
-                        recordRecovery(obj, "Color[" .. index .. "]", nil, role, keypoint.Value)
-                    end
-                end
-            end
-
-            local targetColor = keypoint.Value
+        local nextRoles, targets, changed = {}, {}, false
+        for index, kp in ipairs(keypoints) do
+            local role = (registeredRoles and registeredRoles[index])
+                or themeKeyForColor(kp.Value, "Color", oldTheme)
+                or themeKeyForPaletteColor(kp.Value, "Color")
+            local targetColor = kp.Value
             if role and newTheme[role] then
                 nextRoles[index] = role
                 targetColor = newTheme[role]
-                if targetColor ~= keypoint.Value then changed = true end
+                if targetColor ~= kp.Value then changed = true end
             end
-            targets[index] = ColorSequenceKeypoint.new(keypoint.Time, targetColor)
+            targets[index] = ColorSequenceKeypoint.new(kp.Time, targetColor)
         end
-
         if next(nextRoles) then
             ThemeGradientRoleRegistry[obj] = { roles = nextRoles, keypointCount = #keypoints }
             if changed then
                 stats.gradientUpdates += 1
-                changes[#changes + 1] = {
-                    object = obj,
-                    property = "Color",
-                    from = current,
-                    to = ColorSequence.new(targets),
-                }
+                changes[#changes + 1] = { object = obj, property = "Color", from = current, to = ColorSequence.new(targets) }
             end
-        else
-            ThemeGradientRoleRegistry[obj] = nil
         end
     end
 
     for _, obj in ipairs(root:GetDescendants()) do
         stats.descendants += 1
-        if obj:GetAttribute("GlassShellManaged") then
-            -- Glass Shell owns its decorative gradients, rims, and overlays.
-        elseif obj:IsA("GuiObject") then
+        if obj:IsA("GuiObject") then
             collectProperty(obj, "BackgroundColor3")
             collectProperty(obj, "BorderColor3")
             if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
                 collectProperty(obj, "TextColor3")
-                collectProperty(obj, "TextStrokeColor3")
             end
             if obj:IsA("TextBox") then
                 collectProperty(obj, "PlaceholderColor3")
             end
-            if obj:IsA("ImageLabel") or obj:IsA("ImageButton") or obj:IsA("ViewportFrame") then
+            if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
                 collectProperty(obj, "ImageColor3")
-            end
-            if obj:IsA("ViewportFrame") then
-                collectProperty(obj, "Ambient")
-                collectProperty(obj, "LightColor")
             end
             if obj:IsA("ScrollingFrame") then
                 collectProperty(obj, "ScrollBarImageColor3")
@@ -704,152 +1027,50 @@ local function collectThemeChanges(root, oldTheme, newTheme, preserveInFlightRol
     return changes, misses, stats
 end
 
-local function cancelThemeColorTweens(changes)
-    local toCancel = {}
-    for _, change in ipairs(changes) do
-        local records = ActiveColorTweens[change.object]
-        if records then
-            for _, record in ipairs(records) do
-                if record.properties[change.property] then
-                    toCancel[record.tween] = true
-                end
-            end
-        end
-    end
-    for activeTween in pairs(toCancel) do
-        pcall(function() activeTween:Cancel() end)
-    end
-end
-
 local function interpolateThemeValue(from, to, alpha)
-    local valueType = typeof(from)
-    if valueType == "Color3" and typeof(to) == "Color3" then
+    if typeof(from) == "Color3" and typeof(to) == "Color3" then
         return from:Lerp(to, alpha)
     end
-    if valueType == "ColorSequence" and typeof(to) == "ColorSequence" then
-        local fromPoints, toPoints = from.Keypoints, to.Keypoints
-        if #fromPoints ~= #toPoints then
-            return alpha >= 1 and to or from
+    if typeof(from) == "ColorSequence" and typeof(to) == "ColorSequence" then
+        local fp, tp = from.Keypoints, to.Keypoints
+        if #fp ~= #tp then return alpha >= 1 and to or from end
+        local kps = table.create(#fp)
+        for i, a in ipairs(fp) do
+            local b = tp[i]
+            kps[i] = ColorSequenceKeypoint.new(a.Time + (b.Time - a.Time) * alpha, a.Value:Lerp(b.Value, alpha))
         end
-        local keypoints = table.create(#fromPoints)
-        for index, fromPoint in ipairs(fromPoints) do
-            local toPoint = toPoints[index]
-            local time = fromPoint.Time + ((toPoint.Time - fromPoint.Time) * alpha)
-            keypoints[index] = ColorSequenceKeypoint.new(time, fromPoint.Value:Lerp(toPoint.Value, alpha))
-        end
-        return ColorSequence.new(keypoints)
+        return ColorSequence.new(kps)
     end
     return alpha >= 1 and to or from
 end
 
-local function setTheme(name, overrideTable, overrideLabel)
-    local targetPreset = overrideTable or Themes[name]
-    if not targetPreset then
-        debugTrace("WARN", "Unknown theme: " .. tostring(name))
-        return false
-    end
+local function setTheme(name, forceRefresh)
+    local resolved = resolveThemeName(name)
+    local basePreset = Themes[resolved]
+    if not basePreset then return false end
+    local highContrast = type(AI) == "table" and AI.HighContrast == true
+    local targetPreset = highContrast and deriveHighContrastPalette(basePreset) or basePreset
 
-    local previousTargetName = ThemeEngine.CurrentThemeName
-    local wasCustomPalette = RuntimeDiagnostics.CustomPaletteActive == true
-    local activeThemeTransition = RuntimeDiagnostics.ActiveThemeTween ~= nil
-        or RuntimeDiagnostics.ActiveThemeConnection ~= nil
-    debugTrace("INFO", ("Theme request · selected=%s · applied=%s · requested=%s · inFlight=%s"):format(
-        tostring(previousTargetName), tostring(ThemeEngine.AppliedThemeName),
-        tostring(overrideLabel or name), tostring(activeThemeTransition)
-    ))
-    if not overrideTable and not wasCustomPalette and name == previousTargetName and activeThemeTransition then
-        debugTrace("INFO", "Theme request kept current transition target: " .. name)
-        return true
-    end
-
-    -- Keep the last fully rendered preset as the comparison baseline. The selected
-    -- name can advance before an animation finishes or after an interrupted switch.
-    local oldName = Themes[ThemeEngine.AppliedThemeName] and ThemeEngine.AppliedThemeName
-        or previousTargetName
     local oldTheme = {}
     for k, v in pairs(Theme) do oldTheme[k] = v end
-    if wasCustomPalette and type(RuntimeDiagnostics.AppliedCustomPalette) == "table" then
-        for k, v in pairs(RuntimeDiagnostics.AppliedCustomPalette) do oldTheme[k] = v end
-    elseif Themes[oldName] then
-        for k, v in pairs(Themes[oldName]) do oldTheme[k] = v end
-    end
 
     local newThemeSnapshot = {}
     for k, v in pairs(Theme) do newThemeSnapshot[k] = v end
     for k, v in pairs(targetPreset) do newThemeSnapshot[k] = v end
 
     local root = playerGui:FindFirstChild("DeepSeekUI")
-    if not root then
-        debugTrace("ERROR", "Theme root DeepSeekUI not found")
-        return false
-    end
+    if not root then return false end
 
-    -- Collect first. If a property or object causes a scan failure, the current
-    -- animation and selected/applied theme state remain intact.
-    local activeObjectTweens = RuntimeDiagnostics.ActiveThemeObjectTweens
-    local preserveInFlightRoles = RuntimeDiagnostics.ActiveThemeTween ~= nil
-        or RuntimeDiagnostics.ActiveThemeConnection ~= nil
-        or (activeObjectTweens ~= nil and #activeObjectTweens > 0)
-    local scanStartedAt = os.clock()
-    local collected, changes, misses, scanStats = pcall(
-        collectThemeChanges, root, oldTheme, newThemeSnapshot, preserveInFlightRoles
-    )
+    local preserveInFlight = RuntimeDiagnostics.ActiveThemeTween ~= nil
+    local collected, changes, misses, scanStats = pcall(collectThemeChanges, root, oldTheme, newThemeSnapshot, preserveInFlight)
     if not collected then
-        debugTrace("ERROR", "Theme color scan failed · " .. tostring(changes))
+        debugTrace("ERROR", "Theme scan failed: " .. tostring(changes))
         return false
     end
-    scanStats.durationMs = (os.clock() - scanStartedAt) * 1000
     ThemeDebug.LastScan = scanStats
-    ThemeDebug.LastRoleRecoveries = scanStats.recoveredRoles
-    ThemeDebug.LastRoleDrops = scanStats.droppedRoles
-    debugTrace("INFO", ("Theme scan · %s → %s · descendants=%d · properties=%d · gradients=%d · updates=%d (gradients=%d) · %.1fms"):format(
-        oldName, name, scanStats.descendants, scanStats.colorPropertiesRead,
-        scanStats.gradientsScanned, #changes, scanStats.gradientUpdates, scanStats.durationMs
-    ))
-    debugTrace("INFO", ("Theme roles · resolved=%d · recovered=%d · preserved=%d · dropped=%d · unsupported=%d · misses=%d"):format(
-        scanStats.resolvedColorRoles, scanStats.recoveredRoles, scanStats.preservedRoles,
-        scanStats.droppedRoles, scanStats.unsupportedPropertyReads, #misses
-    ))
-    for _, example in ipairs(scanStats.recoveryExamples) do
-        debugTrace("INFO", ("Theme role recovered · %s.%s · %s → %s"):format(
-            example.path, example.property, tostring(example.previousRole or "unregistered"),
-            tostring(example.resolvedRole)
-        ))
-    end
-    for _, example in ipairs(scanStats.droppedExamples) do
-        debugTrace("WARN", ("Theme role dropped · %s.%s · previous=%s · color=%s"):format(
-            example.path, example.property, tostring(example.previousRole), example.color
-        ))
-    end
-    if scanStats.unsupportedPropertyReads > 0 then
-        debugTrace("WARN", ("Theme scan skipped %d unsupported property reads"):format(
-            scanStats.unsupportedPropertyReads
-        ))
-    end
-    for index = 1, math.min(#misses, 5) do
-        local miss = misses[index]
-        debugTrace("WARN", ("Theme preset miss · %s.%s · role=%s"):format(
-            miss.path, miss.prop, tostring(miss.role)
-        ))
-    end
 
-    if not overrideTable and not wasCustomPalette and name == previousTargetName and name == oldName and #changes == 0
-        and not preserveInFlightRoles then
-        debugTrace("INFO", "Theme already synchronized · " .. name)
-        return true
-    end
-
-    -- Only commit the target after a complete scan succeeds. This avoids leaving
-    -- Theme/current-name state ahead of the actual UI when an error occurs.
     RuntimeDiagnostics.ThemeTransitionToken += 1
     local generation = RuntimeDiagnostics.ThemeTransitionToken
-
-    if activeObjectTweens then
-        for _, objectTween in ipairs(activeObjectTweens) do
-            pcall(function() objectTween:Cancel() end)
-        end
-        RuntimeDiagnostics.ActiveThemeObjectTweens = nil
-    end
     if RuntimeDiagnostics.ActiveThemeTween then
         pcall(function() RuntimeDiagnostics.ActiveThemeTween:Cancel() end)
         RuntimeDiagnostics.ActiveThemeTween = nil
@@ -864,140 +1085,74 @@ local function setTheme(name, overrideTable, overrideLabel)
     end
 
     for k, v in pairs(targetPreset) do Theme[k] = v end
-    if overrideTable then
-        RuntimeDiagnostics.CustomPaletteActive = true
-        RuntimeDiagnostics.AppliedCustomPalette = targetPreset
-    else
-        RuntimeDiagnostics.CustomPaletteActive = false
-        RuntimeDiagnostics.AppliedCustomPalette = nil
-        ThemeEngine.CurrentThemeName = name
-        RuntimeDiagnostics.ThemeSaveToken += 1
-        local saveToken = RuntimeDiagnostics.ThemeSaveToken
-        -- Coalesce file writes so rapid theme changes persist only the final choice.
-        task.delay(0.15, function()
-            if RuntimeDiagnostics.ThemeSaveToken == saveToken then saveSettings() end
-        end)
-    end
+    ThemeEngine.CurrentThemeName = resolved
+    RuntimeDiagnostics.ThemeSaveToken += 1
+    local saveToken = RuntimeDiagnostics.ThemeSaveToken
+    task.delay(0.15, function()
+        if RuntimeDiagnostics.ThemeSaveToken == saveToken and saveSettings then saveSettings() end
+    end)
+
     for _, cb in ipairs(ThemeEngine.OnThemeChangedCallbacks) do
-        task.spawn(cb, name, overrideTable ~= nil)
+        task.spawn(cb, resolved)
     end
 
-    cancelThemeColorTweens(changes)
-    local overlay = RuntimeDiagnostics.ThemeTransitionOverlay
-    local transitionDuration = preserveInFlightRoles and 0.28 or 0.42
-    local transitionStartedAt = os.clock()
-    local changeGroups, changesByObject = {}, {}
-    for _, change in ipairs(changes) do
-        local object = change.object
-        if object and object.Parent then
-            local group = changesByObject[object]
-            if not group then
-                group = { object = object, changes = {} }
-                changesByObject[object] = group
-                changeGroups[#changeGroups + 1] = group
-            end
-            group.changes[#group.changes + 1] = change
+    local function finish()
+        if generation ~= RuntimeDiagnostics.ThemeTransitionToken then return end
+        ThemeEngine.AppliedThemeName = resolved
+        ThemeEngine.refreshAllSurfaces()
+        if RuntimeDiagnostics.ThemeTransitionOverlay and RuntimeDiagnostics.ThemeTransitionOverlay.Parent then
+            RuntimeDiagnostics.ThemeTransitionOverlay.Visible = false
         end
-    end
-    local transitionFinished = false
-    debugTrace("INFO", ("Theme transition start · id=%d · %s → %s · duration=%.2fs · updates=%d · groups=%d · interrupted=%s"):format(
-        generation, oldName, name, transitionDuration, #changes,
-        #changeGroups, tostring(preserveInFlightRoles)
-    ))
-
-    local function finishThemeTransition()
-        if generation ~= RuntimeDiagnostics.ThemeTransitionToken or transitionFinished then return end
-        transitionFinished = true
-        ThemeEngine.AppliedThemeName = name
-        if overlay and overlay.Parent then
-            -- Progress reaches full transparency before the transition surface is hidden.
-            overlay.Visible = false
-        end
-
         ThemeDebug.TotalUpdates += #changes
         ThemeDebug.TotalMisses += #misses
         ThemeDebug.LastMisses = misses
-        ThemeDebug.History[#ThemeDebug.History + 1] = {
-            from = oldName, to = name, updates = #changes, misses = #misses,
-            timestamp = os.clock(), detail = misses,
-        }
-        if #ThemeDebug.History > 30 then table.remove(ThemeDebug.History, 1) end
-
         RuntimeDiagnostics.ThemeSwitchCount += 1
         RuntimeDiagnostics.LastThemeColorUpdates = #changes
-        RuntimeDiagnostics.LastThemeSwitch = ("%s → %s · %d animated · %d missed"):format(oldName, name, #changes, #misses)
-        debugTrace(#misses > 0 and "WARN" or "INFO", ("Theme transition complete · id=%d · %s → %s · updates=%d · misses=%d · elapsed=%.1fms"):format(
-            generation, oldName, name, #changes, #misses, (os.clock() - transitionStartedAt) * 1000
-        ))
+        RuntimeDiagnostics.LastThemeSwitch = ("%s → %s · %d updated · %d missed"):format(
+            tostring(oldTheme.IsLight and "Light" or "Dark"), resolved, #changes, #misses
+        )
         if RuntimeDiagnostics.ThemeDebugLabel and RuntimeDiagnostics.ThemeDebugLabel.Parent then
             RuntimeDiagnostics.ThemeDebugLabel.Text = "Theme engine: " .. RuntimeDiagnostics.LastThemeSwitch
             RuntimeDiagnostics.ThemeDebugLabel.TextColor3 = #misses > 0 and Theme.Danger or Theme.MutedText
         end
-        if RuntimeDiagnostics.ActiveThemeConnection then
-            RuntimeDiagnostics.ActiveThemeConnection:Disconnect()
-            RuntimeDiagnostics.ActiveThemeConnection = nil
-        end
-        if RuntimeDiagnostics.ActiveThemeProgress then
-            RuntimeDiagnostics.ActiveThemeProgress:Destroy()
-            RuntimeDiagnostics.ActiveThemeProgress = nil
-        end
-        RuntimeDiagnostics.ActiveThemeTween = nil
-        RuntimeDiagnostics.ActiveThemeObjectTweens = nil
     end
 
-    if #changes == 0 then
-        debugTrace("INFO", "Theme transition has no color updates; synchronizing applied-theme state.")
-        finishThemeTransition()
-        return #misses == 0
-    end
-
-    if overlay and overlay.Parent then overlay.Visible = true end
-
-    -- A single eased progress value drives every tracked color on the same frame.
-    -- This keeps the whole palette synchronized without creating one tween per UI object.
-    local progress = Instance.new("NumberValue")
-    progress.Name = "ThemeTransitionProgress"
-    progress.Value = 0
-    RuntimeDiagnostics.ActiveThemeProgress = progress
-
-    local function applyProgress(alpha)
-        if generation ~= RuntimeDiagnostics.ThemeTransitionToken then return end
-        for _, group in ipairs(changeGroups) do
-            local object = group.object
-            if object and object.Parent then
-                for _, change in ipairs(group.changes) do
-                    object[change.property] = interpolateThemeValue(change.from, change.to, alpha)
-                end
+    if #changes == 0 or isReducedMotion() then
+        for _, ch in ipairs(changes) do
+            if ch.object and ch.object.Parent then
+                ch.object[ch.property] = ch.to
             end
         end
-        if overlay and overlay.Parent then
-            -- Keep the subtle wash synchronized with the same shared progress value.
-            overlay.BackgroundTransparency = 0.965 + (0.035 * alpha)
-        end
+        finish()
+        return true
     end
 
+    local progress = Instance.new("NumberValue")
+    progress.Value = 0
+    RuntimeDiagnostics.ActiveThemeProgress = progress
     RuntimeDiagnostics.ActiveThemeConnection = progress:GetPropertyChangedSignal("Value"):Connect(function()
-        applyProgress(progress.Value)
+        if generation ~= RuntimeDiagnostics.ThemeTransitionToken then return end
+        local alpha = progress.Value
+        for _, ch in ipairs(changes) do
+            if ch.object and ch.object.Parent then
+                ch.object[ch.property] = interpolateThemeValue(ch.from, ch.to, alpha)
+            end
+        end
     end)
-
     RuntimeDiagnostics.ActiveThemeTween = TweenService:Create(
         progress,
-        TweenInfo.new(transitionDuration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+        TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
         { Value = 1 }
     )
-    RuntimeDiagnostics.ActiveThemeTween.Completed:Connect(function(playbackState)
-        if playbackState == Enum.PlaybackState.Completed then
-            finishThemeTransition()
+    RuntimeDiagnostics.ActiveThemeTween.Completed:Connect(function(st)
+        if st == Enum.PlaybackState.Completed then
+            if RuntimeDiagnostics.ActiveThemeConnection then RuntimeDiagnostics.ActiveThemeConnection:Disconnect() end
+            if RuntimeDiagnostics.ActiveThemeProgress then RuntimeDiagnostics.ActiveThemeProgress:Destroy() end
+            RuntimeDiagnostics.ActiveThemeTween = nil
+            finish()
         end
     end)
     RuntimeDiagnostics.ActiveThemeTween:Play()
     return true
 end
-
 ThemeEngine.setTheme = setTheme
-function ThemeEngine.applyCustomPalette(paletteTable, label)
-    return setTheme(ThemeEngine.CurrentThemeName, paletteTable, label or "GlassShell")
-end
-function ThemeEngine.restorePresetTheme()
-    return setTheme(ThemeEngine.CurrentThemeName)
-end
