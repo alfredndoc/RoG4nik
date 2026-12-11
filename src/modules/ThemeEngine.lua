@@ -551,6 +551,12 @@ function Icons.build(name, parent, opts)
         local tab = makeBar(host, UDim2.fromOffset(math.floor(sz * 0.38), math.max(2, math.floor(sz * 0.16))), UDim2.new(0.32, 0, 0.25, 0), 0, role, z + 1)
         corner(tab, 2)
         makeRing(host, UDim2.fromOffset(math.floor(sz * 0.78), math.floor(sz * 0.56)), UDim2.new(0.5, 0, 0.56, 0), strokeW, role, z + 1, 3)
+    elseif name == "home" then
+        -- Roof: two bars meeting at the apex; body: a rounded outline below them.
+        local arm = math.floor(sz * 0.52)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.31, 0, 0.36, 0), -40, role, z + 1), 2)
+        corner(makeBar(host, UDim2.fromOffset(arm, strokeW), UDim2.new(0.69, 0, 0.36, 0), 40, role, z + 1), 2)
+        makeRing(host, UDim2.fromOffset(math.floor(sz * 0.56), math.floor(sz * 0.40)), UDim2.new(0.5, 0, 0.66, 0), strokeW, role, z + 1, 2)
     elseif name == "plus" then
         local len = math.floor(sz * 0.68)
         corner(makeBar(host, UDim2.fromOffset(len, strokeW), UDim2.fromScale(0.5, 0.5), 0, role, z + 1), 2)

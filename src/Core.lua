@@ -1,5 +1,5 @@
 --[[
-    Dr4gonik Hub — Unified Glass & Accessibility UI
+    Dr4gonik Hub — Flat, accessible UI
     LocalScript / Executor Bundle
 ]]
 
@@ -49,7 +49,8 @@ AI = {
     MaxToolIterations    = 4,
     IncludeWorkspace     = false,
     StreamingEnabled     = true,
-    -- Unified Glass & Accessibility & Chat QoL
+    -- Accessibility & Chat QoL
+    -- GlassTransparency is inert (glass was removed). The key stays so older settings files still load.
     GlassTransparency    = false,
     TextScaleMode        = "Auto",
     HighContrast         = false,
@@ -120,9 +121,6 @@ local function loadSettings()
         if type(d.ChatMuteNotifications) == "boolean" then AI.ChatMuteNotifications = d.ChatMuteNotifications end
 
         local targetTheme = d.Theme
-        if type(d.GlassShellPalette) == "string" and d.GlassShellPalette ~= "Auto" then
-            targetTheme = d.GlassShellPalette == "Red" and "Crimson" or d.GlassShellPalette
-        end
         if type(targetTheme) == "string" then
             ThemeEngine.applyThemePreset(targetTheme, AI.HighContrast)
         elseif AI.HighContrast then
@@ -182,8 +180,11 @@ UIRefs.SIDEBAR_MIN = 208
 UIRefs.SIDEBAR_MAX = 320
 UIRefs.DIVIDER_WIDTH = 10
 UIRefs.SHELL_INSET = 8
-UIRefs.SIDEBAR_HEADER_HEIGHT = 52
+UIRefs.TITLE_BAR_HEIGHT = 44
+UIRefs.BODY_TOP = UIRefs.TITLE_BAR_HEIGHT
 UIRefs.FOOTER_HEIGHT = 64
+UIRefs.SETTINGS_ROW_HEIGHT = 36
+UIRefs.SIDEBAR_BOTTOM_RESERVE = UIRefs.FOOTER_HEIGHT + UIRefs.SETTINGS_ROW_HEIGHT + 8
 UIRefs.RIGHT_CONTENT_INSET_X = 18
 UIRefs.RIGHT_CONTENT_INSET_Y = 14
 UIRefs.RIGHT_HEADER_HEIGHT = 44
@@ -222,49 +223,18 @@ UIRefs.MainFrame = create("Frame", {
 }, UIRefs.ScreenGui)
 corner(UIRefs.MainFrame, ThemeEngine.RADIUS.xl)
 
-UIRefs.BackdropGradient = create("UIGradient", {
-    Name = "ShellBackdropGradient",
-    Rotation = 35,
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Theme.GradA),
-        ColorSequenceKeypoint.new(0.55, Theme.GradB),
-        ColorSequenceKeypoint.new(1, Theme.GradC),
-    }),
-}, UIRefs.MainFrame)
-
+-- Flat shell: one solid hairline around the window. No gradients, no shadow glow.
 UIRefs.EdgeStroke = create("UIStroke", {
     Name = "ShellEdgeStroke",
-    Color = Theme.White,
+    Color = Theme.Border,
     Thickness = 1,
-    Transparency = 0.42,
+    Transparency = 0.15,
     ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 }, UIRefs.MainFrame)
 
-UIRefs.EdgeGradient = create("UIGradient", {
-    Name = "ShellEdgeGradient",
-    Rotation = 45,
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Theme.Accent),
-        ColorSequenceKeypoint.new(0.5, Theme.Border),
-        ColorSequenceKeypoint.new(1, Theme.AccentHover),
-    }),
-}, UIRefs.EdgeStroke)
-
 ThemeEngine.registerSurface(UIRefs.MainFrame, "root", {
     stroke = UIRefs.EdgeStroke,
-    rimGradient = UIRefs.EdgeGradient,
-    backdropGradient = UIRefs.BackdropGradient,
 })
-
-pcall(function()
-    UIRefs.MainShadow = create("UIShadow", {
-        Name = "ShellShadow",
-        BlurRadius = UDim.new(0, 28),
-        Color = Color3.fromRGB(8, 5, 18),
-        Transparency = 0.48,
-        Offset = UDim2.fromOffset(0, 8),
-    }, UIRefs.MainFrame)
-end)
 
 UIRefs.RootScale = create("UIScale", { Name = "ShellRootScale", Scale = 1 }, UIRefs.MainFrame)
 
@@ -299,30 +269,93 @@ UIRefs.ThemeTransitionOverlay = create("Frame", {
 corner(UIRefs.ThemeTransitionOverlay, ThemeEngine.RADIUS.xl)
 RuntimeDiagnostics.ThemeTransitionOverlay = UIRefs.ThemeTransitionOverlay
 
--- HUD corner ticks: four small accent brackets that sit in the shell margin (decorative, never interactive)
+--============================================================
+--// TITLE BAR (APP MARK & TITLE LEFT, SEARCH CENTER, WINDOW CONTROLS RIGHT)
+--============================================================
+UIRefs.TitleBar = create("Frame", {
+    Name = "TitleBar",
+    Size = UDim2.new(1, 0, 0, UIRefs.TITLE_BAR_HEIGHT),
+    BackgroundTransparency = 1,
+    Active = true,
+    ZIndex = 24,
+}, UIRefs.MainFrame)
+
+create("Frame", {
+    Name = "TitleBarHairline",
+    Position = UDim2.new(0, 0, 0, UIRefs.TITLE_BAR_HEIGHT - 1),
+    Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = Theme.Border,
+    BackgroundTransparency = 0.72,
+    BorderSizePixel = 0,
+    ZIndex = 24,
+}, UIRefs.TitleBar)
+
+UIRefs.BrandMark = create("Frame", {
+    Name = "BrandMark",
+    Position = UDim2.new(0, 14, 0.5, -12),
+    Size = UDim2.fromOffset(24, 24),
+    BackgroundColor3 = Theme.Accent,
+    BorderSizePixel = 0,
+    ZIndex = 25,
+}, UIRefs.TitleBar)
+corner(UIRefs.BrandMark, ThemeEngine.RADIUS.sm)
+ThemeEngine.registerRole(UIRefs.BrandMark, "BackgroundColor3", "Accent")
+ThemeEngine.Icons.build("hub", UIRefs.BrandMark, { size = 14, colorRole = "OnAccent", zIndex = 26 })
+
+UIRefs.BrandTitle = create("TextLabel", {
+    Name = "BrandTitle",
+    Position = UDim2.new(0, 46, 0, 0),
+    Size = UDim2.new(0, 160, 1, 0),
+    BackgroundTransparency = 1,
+    Text = "Dr4gonik Hub",
+    TextColor3 = Theme.PrimaryText,
+    Font = Theme.FontBold,
+    TextSize = 14,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+    ZIndex = 25,
+}, UIRefs.TitleBar)
+
+-- Centered search. It opens the chat message filter, which already exists.
+UIRefs.SearchButton = create("TextButton", {
+    Name = "SearchButton",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    Size = UDim2.new(0.36, 0, 0, 28),
+    BackgroundColor3 = Theme.SegmentedBg,
+    BorderSizePixel = 0,
+    Text = "",
+    AutoButtonColor = false,
+    ZIndex = 25,
+}, UIRefs.TitleBar)
+corner(UIRefs.SearchButton, 8)
+ThemeEngine.registerSurface(UIRefs.SearchButton, "segmented", { withRimGradient = false })
+ThemeEngine.bindSoftButton(UIRefs.SearchButton, { BackgroundColor3 = Theme.Hover }, 1.01)
+ThemeEngine.makeSelectable(UIRefs.SearchButton, true)
+create("UISizeConstraint", { MinSize = Vector2.new(120, 28), MaxSize = Vector2.new(300, 28) }, UIRefs.SearchButton)
 do
-    local arm, inset, thick = 9, 6, 2
-    -- Top corner ticks are removed; only the bottom two are drawn.
-    for _, c in ipairs({ { 0, 1 }, { 1, 1 } }) do
-        local ax, ay = c[1], c[2]
-        local ox = ax == 0 and inset or -inset
-        local oy = ay == 0 and inset or -inset
-        for _, size in ipairs({ UDim2.fromOffset(arm, thick), UDim2.fromOffset(thick, arm) }) do
-            local tick = create("Frame", {
-                Name = "HudTick",
-                AnchorPoint = Vector2.new(ax, ay),
-                Position = UDim2.new(ax, ox, ay, oy),
-                Size = size,
-                BackgroundColor3 = Theme.Accent,
-                BackgroundTransparency = 0.45,
-                BorderSizePixel = 0,
-                Active = false,
-                ZIndex = 40,
-            }, UIRefs.MainFrame)
-            pcall(function() tick.Interactable = false end)
-            ThemeEngine.registerRole(tick, "BackgroundColor3", "Accent")
-        end
-    end
+    local searchRow = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 26 }, UIRefs.SearchButton)
+    padding(searchRow, 10, 10, 0, 0)
+    create("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, searchRow)
+    local searchIc = ThemeEngine.Icons.build("search", searchRow, { size = 13, colorRole = "MutedText", zIndex = 27, centered = false })
+    searchIc.LayoutOrder = 1
+    create("TextLabel", {
+        Size = UDim2.new(1, -22, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "Search messages",
+        TextColor3 = Theme.QuietText,
+        Font = Theme.Font,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        LayoutOrder = 2,
+        ZIndex = 26,
+    }, searchRow)
 end
 
 --============================================================
@@ -330,7 +363,6 @@ end
 --============================================================
 do
     local shellState = {
-        ambient = {},
         baseScale = 1,
         openScale = 1,
         dragLift = 0,
@@ -342,7 +374,6 @@ do
         vy = 0,
         compact = false,
         drawerOpen = false,
-        brandDiamond = nil,
     }
     UIRefs.ShellMotion = shellState
 
@@ -352,103 +383,13 @@ do
     end
     UIRefs.ApplyRootScale = applyRootScale
 
-    function UIRefs.StopAmbientMotion()
-        for _, tw in ipairs(shellState.ambient) do
-            pcall(function() tw:Cancel() end)
-        end
-        table.clear(shellState.ambient)
-        if UIRefs.StatusDot and UIRefs.StatusDot.Parent then
-            UIRefs.StatusDot.BackgroundTransparency = 0
-        end
-        if shellState.brandDiamond and shellState.brandDiamond.Parent then
-            shellState.brandDiamond.Rotation = 45
-        end
-    end
-
-    function UIRefs.StartAmbientMotion()
-        UIRefs.StopAmbientMotion()
-        if ThemeEngine.isReducedMotion() or not ThemeEngine.isGlassTransparent() then return end
-        if not UIRefs.ScreenGui.Enabled then return end
-        if UIRefs.WindowState and UIRefs.WindowState.state == "minimized" then return end
-
-        if UIRefs.BackdropGradient and UIRefs.BackdropGradient.Parent then
-            UIRefs.BackdropGradient.Offset = Vector2.new(-0.16, 0)
-            shellState.ambient[#shellState.ambient + 1] = TweenService:Create(
-                UIRefs.BackdropGradient,
-                TweenInfo.new(7.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                { Offset = Vector2.new(0.16, 0) }
-            )
-        end
-        if UIRefs.EdgeGradient and UIRefs.EdgeGradient.Parent then
-            UIRefs.EdgeGradient.Rotation = 0
-            shellState.ambient[#shellState.ambient + 1] = TweenService:Create(
-                UIRefs.EdgeGradient,
-                TweenInfo.new(10, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
-                { Rotation = 360 }
-            )
-        end
-        if UIRefs.StatusDot and UIRefs.StatusDot.Parent then
-            UIRefs.StatusDot.BackgroundTransparency = 0
-            shellState.ambient[#shellState.ambient + 1] = TweenService:Create(
-                UIRefs.StatusDot,
-                TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                { BackgroundTransparency = 0.6 }
-            )
-        end
-        if shellState.brandDiamond and shellState.brandDiamond.Parent then
-            shellState.brandDiamond.Rotation = 45
-            shellState.ambient[#shellState.ambient + 1] = TweenService:Create(
-                shellState.brandDiamond,
-                TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                { Rotation = 135 }
-            )
-        end
-        for _, tw in ipairs(shellState.ambient) do tw:Play() end
-    end
-
+    -- The name stays because SettingsView and the loader signature check use it.
+    -- It re-applies the theme, surfaces and text scale after an accessibility setting changes.
     function UIRefs.RefreshGlassAndAccessibility()
         ThemeEngine.setTheme(ThemeEngine.CurrentThemeName, true)
         ThemeEngine.refreshAllSurfaces()
         ThemeEngine.refreshTextScaling()
-        if ThemeEngine.isGlassTransparent() and not ThemeEngine.isReducedMotion() then
-            UIRefs.StartAmbientMotion()
-        else
-            UIRefs.StopAmbientMotion()
-        end
-        -- High Contrast drops the blurred shadow and the header accent gradient.
-        local highContrastOn = AI.HighContrast == true
-        local accentGradient = UIRefs.HeaderAccent and UIRefs.HeaderAccent:FindFirstChildOfClass("UIGradient")
-        if accentGradient then
-            accentGradient.Enabled = not highContrastOn
-            -- Glass keeps the accent line visible further along; solid mode keeps the original full fade.
-            accentGradient.Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.1),
-                NumberSequenceKeypoint.new(1, ThemeEngine.isGlassTransparent() and 0.45 or 1),
-            })
-        end
-        if UIRefs.MainShadow then
-            pcall(function()
-                UIRefs.MainShadow.Transparency = highContrastOn and 1 or (ThemeEngine.isGlassTransparent() and 0.48 or 0.65)
-            end)
-        end
     end
-
-    ThemeEngine.onThemeChanged(function()
-        if UIRefs.BackdropGradient and UIRefs.BackdropGradient.Parent then
-            UIRefs.BackdropGradient.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Theme.GradA),
-                ColorSequenceKeypoint.new(0.55, Theme.GradB),
-                ColorSequenceKeypoint.new(1, Theme.GradC),
-            })
-        end
-        if UIRefs.EdgeGradient and UIRefs.EdgeGradient.Parent then
-            UIRefs.EdgeGradient.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Theme.Accent),
-                ColorSequenceKeypoint.new(0.5, Theme.Border),
-                ColorSequenceKeypoint.new(1, Theme.AccentHover),
-            })
-        end
-    end)
 end
 
 --============================================================
@@ -456,8 +397,8 @@ end
 --============================================================
 UIRefs.LeftPane = create("Frame", {
     Name = "LeftPane",
-    Position = UDim2.fromOffset(UIRefs.SHELL_INSET, UIRefs.SHELL_INSET),
-    Size = UDim2.new(0, UIRefs.SIDEBAR_START, 1, -UIRefs.SHELL_INSET * 2),
+    Position = UDim2.fromOffset(UIRefs.SHELL_INSET, UIRefs.BODY_TOP),
+    Size = UDim2.new(0, UIRefs.SIDEBAR_START, 1, -(UIRefs.BODY_TOP + UIRefs.SHELL_INSET)),
     BackgroundColor3 = Theme.Sidebar,
     BorderSizePixel = 0,
     ClipsDescendants = true,
@@ -479,8 +420,8 @@ UIRefs.DrawerBackdrop = create("TextButton", {
 
 UIRefs.RightPane = create("Frame", {
     Name = "RightPane",
-    Position = UDim2.new(0, UIRefs.SHELL_INSET + UIRefs.SIDEBAR_START + 1, 0, 0),
-    Size = UDim2.new(1, -(UIRefs.SHELL_INSET + UIRefs.SIDEBAR_START + 1), 1, 0),
+    Position = UDim2.new(0, UIRefs.SHELL_INSET + UIRefs.SIDEBAR_START + 1, 0, UIRefs.BODY_TOP),
+    Size = UDim2.new(1, -(UIRefs.SHELL_INSET + UIRefs.SIDEBAR_START + 1), 1, -UIRefs.BODY_TOP),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ClipsDescendants = true,
@@ -489,8 +430,8 @@ UIRefs.RightPane = create("Frame", {
 
 UIRefs.DividerHitbox = create("Frame", {
     Name = "DividerHitbox",
-    Position = UDim2.new(0, UIRefs.SHELL_INSET + UIRefs.SIDEBAR_START - UIRefs.DIVIDER_WIDTH / 2, 0, UIRefs.SHELL_INSET),
-    Size = UDim2.new(0, UIRefs.DIVIDER_WIDTH, 1, -UIRefs.SHELL_INSET * 2),
+    Position = UDim2.new(0, UIRefs.SHELL_INSET + UIRefs.SIDEBAR_START - UIRefs.DIVIDER_WIDTH / 2, 0, UIRefs.BODY_TOP),
+    Size = UDim2.new(0, UIRefs.DIVIDER_WIDTH, 1, -(UIRefs.BODY_TOP + UIRefs.SHELL_INSET)),
     BackgroundTransparency = 1,
     Active = true,
     ZIndex = 22,
@@ -513,7 +454,7 @@ local function setDrawerOpen(open)
     UIRefs.LeftPane.Visible = true
     UIRefs.DrawerBackdrop.Visible = UIRefs.ShellMotion.drawerOpen
     local targetX = UIRefs.ShellMotion.drawerOpen and UIRefs.SHELL_INSET or -(sidebarWidth + 16)
-    tween(UIRefs.LeftPane, { Position = UDim2.fromOffset(targetX, UIRefs.SHELL_INSET) }, 0.20, Enum.EasingStyle.Quart)
+    tween(UIRefs.LeftPane, { Position = UDim2.fromOffset(targetX, UIRefs.BODY_TOP) }, 0.20, Enum.EasingStyle.Quart)
     if not UIRefs.ShellMotion.drawerOpen then
         task.delay(0.21, function()
             if UIRefs.ShellMotion.compact and not UIRefs.ShellMotion.drawerOpen and UIRefs.LeftPane then
@@ -535,83 +476,23 @@ local function setSidebarWidth(width)
     if UIRefs.ShellMotion.compact then return end
     UIRefs.LeftPane.Visible = true
     UIRefs.DrawerBackdrop.Visible = false
-    UIRefs.LeftPane.Position = UDim2.fromOffset(UIRefs.SHELL_INSET, UIRefs.SHELL_INSET)
-    UIRefs.LeftPane.Size = UDim2.new(0, sidebarWidth, 1, -UIRefs.SHELL_INSET * 2)
+    UIRefs.LeftPane.Position = UDim2.fromOffset(UIRefs.SHELL_INSET, UIRefs.BODY_TOP)
+    UIRefs.LeftPane.Size = UDim2.new(0, sidebarWidth, 1, -(UIRefs.BODY_TOP + UIRefs.SHELL_INSET))
     UIRefs.DividerHitbox.Visible = true
-    UIRefs.DividerHitbox.Position = UDim2.new(0, UIRefs.SHELL_INSET + sidebarWidth - UIRefs.DIVIDER_WIDTH / 2, 0, UIRefs.SHELL_INSET)
-    UIRefs.RightPane.Position = UDim2.new(0, UIRefs.SHELL_INSET + sidebarWidth + 6, 0, 0)
-    UIRefs.RightPane.Size = UDim2.new(1, -(UIRefs.SHELL_INSET + sidebarWidth + 6), 1, 0)
+    UIRefs.DividerHitbox.Position = UDim2.new(0, UIRefs.SHELL_INSET + sidebarWidth - UIRefs.DIVIDER_WIDTH / 2, 0, UIRefs.BODY_TOP)
+    UIRefs.RightPane.Position = UDim2.new(0, UIRefs.SHELL_INSET + sidebarWidth + 6, 0, UIRefs.BODY_TOP)
+    UIRefs.RightPane.Size = UDim2.new(1, -(UIRefs.SHELL_INSET + sidebarWidth + 6), 1, -UIRefs.BODY_TOP)
 end
 UIRefs.SetSidebarWidth = setSidebarWidth
 UIRefs.GetSidebarWidth = function() return sidebarWidth end
 
 --============================================================
---// SIDEBAR HEADER
---============================================================
-UIRefs.SidebarHeader = create("Frame", {
-    Name = "SidebarHeader",
-    Position = UDim2.new(0, 12, 0, 12),
-    Size = UDim2.new(1, -24, 0, 30),
-    BackgroundTransparency = 1,
-    ZIndex = 24,
-}, UIRefs.LeftPane)
-
-UIRefs.BrandMark = create("Frame", {
-    Name = "BrandMark",
-    Size = UDim2.fromOffset(28, 28),
-    Position = UDim2.new(0, 0, 0.5, -14),
-    BackgroundColor3 = Theme.Accent,
-    BorderSizePixel = 0,
-    ZIndex = 25,
-}, UIRefs.SidebarHeader)
-corner(UIRefs.BrandMark, ThemeEngine.RADIUS.sm)
-local hubGlyph = ThemeEngine.Icons.build("hub", UIRefs.BrandMark, { size = 18, colorRole = "OnAccent", zIndex = 26 })
-UIRefs.ShellMotion.brandDiamond = hubGlyph:FindFirstChild("GlyphDiamond")
-
-create("TextLabel", {
-    Name = "BrandTitle",
-    Position = UDim2.new(0, 36, 0, 0),
-    Size = UDim2.new(1, -106, 1, 0),
-    BackgroundTransparency = 1,
-    Text = "Dr4gonik",
-    TextColor3 = Theme.PrimaryText,
-    Font = Theme.FontBold,
-    TextSize = 14,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextTruncate = Enum.TextTruncate.AtEnd,
-    ZIndex = 25,
-}, UIRefs.SidebarHeader)
-
-UIRefs.SidebarHeaderButtons = create("Frame", {
-    Name = "SidebarHeaderButtons",
-    AnchorPoint = Vector2.new(1, 0.5),
-    Position = UDim2.new(1, 0, 0.5, 0),
-    Size = UDim2.new(0, 66, 0, 30),
-    BackgroundTransparency = 1,
-    ZIndex = 25,
-}, UIRefs.SidebarHeader)
-create("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    HorizontalAlignment = Enum.HorizontalAlignment.Right,
-    VerticalAlignment = Enum.VerticalAlignment.Center,
-    Padding = UDim.new(0, 6),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-}, UIRefs.SidebarHeaderButtons)
-
-UIRefs.SearchButton = ThemeEngine.createIconButton(UIRefs.SidebarHeaderButtons, {
-    name = "SearchButton", icon = "search", size = 28, iconSize = 14, order = 1, zIndex = 26,
-})
-UIRefs.FilesButton = ThemeEngine.createIconButton(UIRefs.SidebarHeaderButtons, {
-    name = "FilesButton", icon = "folder", size = 28, iconSize = 14, order = 2, zIndex = 26,
-})
-
---============================================================
---// SIDEBAR SCROLL & NAVIGATION
+--// SIDEBAR SCROLL & NAVIGATION (brand, search and files moved to the title bar and nav list)
 --============================================================
 UIRefs.SidebarScroll = create("ScrollingFrame", {
     Name = "SidebarScroll",
-    Position = UDim2.new(0, 0, 0, UIRefs.SIDEBAR_HEADER_HEIGHT),
-    Size = UDim2.new(1, 0, 1, -(UIRefs.SIDEBAR_HEADER_HEIGHT + UIRefs.FOOTER_HEIGHT)),
+    Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(1, 0, 1, -UIRefs.SIDEBAR_BOTTOM_RESERVE),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -623,61 +504,71 @@ ThemeEngine.styleScrollBar(UIRefs.SidebarScroll)
 create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, UIRefs.SidebarScroll)
 padding(UIRefs.SidebarScroll, 12, 12, 6, 12)
 
-UIRefs.SegmentedControl = create("Frame", {
-    Name = "SegmentedControl",
-    Size = UDim2.new(1, 0, 0, 36),
-    BackgroundColor3 = Theme.SegmentedBg,
-    BorderSizePixel = 0,
-    LayoutOrder = 1,
-    ZIndex = 23,
-}, UIRefs.SidebarScroll)
-corner(UIRefs.SegmentedControl, 10)
-ThemeEngine.registerSurface(UIRefs.SegmentedControl, "segmented", { withRimGradient = false })
-
-UIRefs.TabIndicator = create("Frame", {
-    Name = "TabIndicator",
-    Position = UDim2.new(0, 3, 0, 3),
-    Size = UDim2.new(1 / 3, -4, 1, -6),
-    BackgroundColor3 = Theme.Hover,
-    BorderSizePixel = 0,
-    ZIndex = 24,
-}, UIRefs.SegmentedControl)
-corner(UIRefs.TabIndicator, 7)
-
+-- Rail navigation rows: icon + label. The selected row gets a solid fill and a short accent bar.
 local tabButtons = {}
-local activeTab = "Scripts"
-local function createTab(name, iconName, index)
+local activeTab = "Home"
+local function styleNavEntry(entry, selected)
+    entry.button.BackgroundTransparency = selected and 0 or 1
+    entry.bar.Visible = selected
+    entry.label.Font = selected and Theme.FontBold or Theme.FontMedium
+    entry.label.TextColor3 = selected and Theme.PrimaryText or Theme.MutedText
+    ThemeEngine.Icons.recolor(entry.icon, selected and "PrimaryText" or "MutedText")
+end
+local function createNavItem(name, iconName, order)
     local button = create("TextButton", {
-        Name = name .. "Tab",
-        Position = UDim2.new((index - 1) / 3, 0, 0, 0),
-        Size = UDim2.new(1 / 3, 0, 1, 0),
+        Name = name:gsub("%s", "") .. "Tab",
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundColor3 = Theme.Selected,
         BackgroundTransparency = 1,
+        BorderSizePixel = 0,
         Text = "",
         AutoButtonColor = false,
-        ZIndex = 25,
-    }, UIRefs.SegmentedControl)
+        LayoutOrder = order,
+        ZIndex = 23,
+    }, UIRefs.SidebarScroll)
+    corner(button, 8)
+    ThemeEngine.registerRole(button, "BackgroundColor3", "Selected")
     ThemeEngine.makeSelectable(button, true)
-    local row = create("Frame", {
-        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 26,
+
+    local bar = create("Frame", {
+        Name = "ActiveBar",
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        Size = UDim2.fromOffset(3, 16),
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 25,
     }, button)
+    corner(bar, 2)
+    ThemeEngine.registerRole(bar, "BackgroundColor3", "Accent")
+
+    local row = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 24 }, button)
+    padding(row, 12, 8, 0, 0)
     create("UIListLayout", {
         FillDirection = Enum.FillDirection.Horizontal,
-        HorizontalAlignment = Enum.HorizontalAlignment.Center,
         VerticalAlignment = Enum.VerticalAlignment.Center,
-        Padding = UDim.new(0, 5),
+        Padding = UDim.new(0, 10),
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, row)
-    local ic = ThemeEngine.Icons.build(iconName, row, {
-        size = 13, colorRole = name == activeTab and "PrimaryText" or "MutedText", zIndex = 26, centered = false,
-    })
+    local ic = ThemeEngine.Icons.build(iconName, row, { size = 14, colorRole = "MutedText", zIndex = 25, centered = false })
     ic.LayoutOrder = 1
     local lbl = create("TextLabel", {
-        Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X,
-        BackgroundTransparency = 1, Text = name,
-        TextColor3 = name == activeTab and Theme.PrimaryText or Theme.MutedText,
-        Font = name == activeTab and Theme.FontBold or Theme.FontMedium, TextSize = 11,
-        LayoutOrder = 2, ZIndex = 26,
+        Size = UDim2.new(1, -24, 1, 0),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.MutedText,
+        Font = Theme.FontMedium,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        LayoutOrder = 2,
+        ZIndex = 25,
     }, row)
+
+    local entry = { button = button, bar = bar, label = lbl, icon = ic }
+    tabButtons[name] = entry
+    styleNavEntry(entry, name == activeTab)
     button.MouseEnter:Connect(function()
         if activeTab ~= name then
             tween(lbl, { TextColor3 = Theme.PrimaryText }, 0.12)
@@ -690,12 +581,12 @@ local function createTab(name, iconName, index)
             ThemeEngine.Icons.recolor(ic, "MutedText")
         end
     end)
-    tabButtons[name] = { button = button, label = lbl, icon = ic }
     return button
 end
-UIRefs.CoworkTab = createTab("Scripts", "scripts", 1)
-UIRefs.ChatTab = createTab("Chat", "chat", 2)
-UIRefs.CodeTab = createTab("Code", "code", 3)
+UIRefs.HomeTab = createNavItem("Home", "home", 2)
+UIRefs.ChatTab = createNavItem("Chat", "chat", 3)
+UIRefs.CoworkTab = createNavItem("Scripts", "scripts", 4)
+UIRefs.CodeTab = createNavItem("Code", "code", 5)
 
 UIRefs.NewConvoBtn = create("TextButton", {
     Name = "NewConversationButton",
@@ -704,7 +595,7 @@ UIRefs.NewConvoBtn = create("TextButton", {
     BorderSizePixel = 0,
     Text = "",
     AutoButtonColor = false,
-    LayoutOrder = 2,
+    LayoutOrder = 1,
     ZIndex = 23,
 }, UIRefs.SidebarScroll)
 corner(UIRefs.NewConvoBtn, 8)
@@ -729,19 +620,20 @@ do
     }, inner)
 end
 
-local function createSidebarNavLink(name, iconName, order)
+local function createSidebarNavLink(name, iconName, order, parent)
     local button = create("TextButton", {
         Name = name:gsub("%s", "") .. "Button",
         Size = UDim2.new(1, 0, 0, 32),
-        BackgroundColor3 = Theme.Hover,
+        BackgroundColor3 = Theme.Selected,
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Text = "",
         AutoButtonColor = false,
         LayoutOrder = order,
         ZIndex = 23,
-    }, UIRefs.SidebarScroll)
+    }, parent or UIRefs.SidebarScroll)
     corner(button, 8)
+    ThemeEngine.registerRole(button, "BackgroundColor3", "Selected")
     local row = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 24 }, button)
     padding(row, 10, 8, 0, 0)
     create("UIListLayout", {
@@ -770,8 +662,11 @@ local function createSidebarNavLink(name, iconName, order)
     return button
 end
 
-UIRefs.SettingsButton = createSidebarNavLink("Settings", "settings", 3)
-UIRefs.FoldersButton = createSidebarNavLink("Folders & Notes", "folder", 4)
+-- Settings is pinned just above the profile footer, outside the scrolling list.
+UIRefs.SettingsButton = createSidebarNavLink("Settings", "settings", 1, UIRefs.LeftPane)
+UIRefs.SettingsButton.Position = UDim2.new(0, 8, 1, -(UIRefs.FOOTER_HEIGHT + 8 + UIRefs.SETTINGS_ROW_HEIGHT))
+UIRefs.SettingsButton.Size = UDim2.new(1, -16, 0, UIRefs.SETTINGS_ROW_HEIGHT)
+UIRefs.FoldersButton = createSidebarNavLink("Folders & Notes", "folder", 6)
 
 create("Frame", {
     Name = "SidebarHairline",
@@ -779,7 +674,7 @@ create("Frame", {
     BackgroundColor3 = Theme.Border,
     BackgroundTransparency = 0.68,
     BorderSizePixel = 0,
-    LayoutOrder = 5,
+    LayoutOrder = 7,
     ZIndex = 23,
 }, UIRefs.SidebarScroll)
 
@@ -792,7 +687,7 @@ create("TextLabel", {
     Font = Theme.FontBold,
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
-    LayoutOrder = 6,
+    LayoutOrder = 8,
     ZIndex = 23,
 }, UIRefs.SidebarScroll)
 
@@ -888,25 +783,6 @@ create("Frame", {
     BorderSizePixel = 0,
     ZIndex = 8,
 }, UIRefs.Content)
-
--- Accent segment that fades out along the header hairline
-UIRefs.HeaderAccent = create("Frame", {
-    Name = "HeaderAccent",
-    Position = UDim2.new(0, 0, 0, UIRefs.RIGHT_HEADER_HEIGHT - 2),
-    Size = UDim2.fromOffset(96, 2),
-    BackgroundColor3 = Theme.Accent,
-    BorderSizePixel = 0,
-    Active = false,
-    ZIndex = 9,
-}, UIRefs.Content)
-corner(UIRefs.HeaderAccent, 1)
-ThemeEngine.registerRole(UIRefs.HeaderAccent, "BackgroundColor3", "Accent")
-create("UIGradient", {
-    Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.1),
-        NumberSequenceKeypoint.new(1, 1),
-    }),
-}, UIRefs.HeaderAccent)
 
 UIRefs.HeaderLayout = create("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
@@ -1042,7 +918,7 @@ end)
 
 UIRefs.CompactTabs = create("Frame", {
     Name = "CompactTabs",
-    Size = UDim2.fromOffset(102, 30),
+    Size = UDim2.fromOffset(128, 30),
     BackgroundColor3 = Theme.SegmentedBg,
     BorderSizePixel = 0,
     Visible = false,
@@ -1059,13 +935,15 @@ create("UIListLayout", {
     SortOrder = Enum.SortOrder.LayoutOrder,
 }, UIRefs.CompactTabs)
 
+-- Window controls sit at the right end of the title bar.
 UIRefs.WindowControls = create("Frame", {
     Name = "WindowControls",
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -10, 0.5, 0),
     Size = UDim2.fromOffset(102, 30),
     BackgroundTransparency = 1,
-    LayoutOrder = 6,
-    ZIndex = 9,
-}, UIRefs.RightHeader)
+    ZIndex = 26,
+}, UIRefs.TitleBar)
 create("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
     HorizontalAlignment = Enum.HorizontalAlignment.Right,
@@ -2022,7 +1900,7 @@ local function refreshConversationStyles()
     for id, row in pairs(conversationRows) do
         local selected = id == selectedConversationId
         row.BackgroundColor3 = selected and Theme.Selected or Theme.Hover
-        row.BackgroundTransparency = selected and (ThemeEngine.isGlassTransparent() and 0.25 or 0) or 1
+        row.BackgroundTransparency = selected and 0 or 1
         local sb = row:FindFirstChild("SelectConversationButton")
         local titleLabel = sb and sb:FindFirstChild("ConversationTitle")
         if titleLabel then
@@ -2577,10 +2455,347 @@ end
 UIRefs.NewConvoBtn.Activated:Connect(createNewConversation)
 
 --============================================================
+--// HOME (HERO, ACTION CARDS, RECENT / SAVED TILE GRID)
+--============================================================
+do
+    local homeListMode = "Recent"
+    local homeModeButtons = {}
+    local homeTileGrid, homeCountLabel
+    local refreshHome
+
+    UIRefs.HomeUI = {}
+    UIRefs.HomeUI.View = create("ScrollingFrame", {
+        Name = "HomeView",
+        Position = UDim2.new(0, 0, 0, UIRefs.CHAT_TOP),
+        Size = UDim2.new(1, 0, 1, -(UIRefs.CHAT_TOP + 6)),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        Visible = false,
+        ZIndex = 4,
+    }, UIRefs.Content)
+    ThemeEngine.styleScrollBar(UIRefs.HomeUI.View)
+    create("UIListLayout", { Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }, UIRefs.HomeUI.View)
+    padding(UIRefs.HomeUI.View, 2, 8, 2, 12)
+
+    -- Hero
+    local hero = create("Frame", {
+        Name = "HomeHero",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 1,
+        ZIndex = 5,
+    }, UIRefs.HomeUI.View)
+    create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, hero)
+    create("TextLabel", {
+        Name = "HeroTitle",
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundTransparency = 1,
+        Text = "Welcome back, " .. (player.DisplayName ~= "" and player.DisplayName or player.Name),
+        TextColor3 = Theme.PrimaryText,
+        Font = Theme.FontBold,
+        TextSize = 20,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        LayoutOrder = 1,
+        ZIndex = 5,
+    }, hero)
+    create("TextLabel", {
+        Name = "HeroSubtitle",
+        Size = UDim2.new(1, 0, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "Chat with AI, keep scripts ready to run, and pick up where you left off.",
+        TextColor3 = Theme.MutedText,
+        Font = Theme.Font,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        LayoutOrder = 2,
+        ZIndex = 5,
+    }, hero)
+
+    -- Action cards: four across on wide layouts, two by two in the compact layout
+    local actionGrid = create("Frame", {
+        Name = "HomeActions",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 2,
+        ZIndex = 5,
+    }, UIRefs.HomeUI.View)
+    UIRefs.HomeUI.actionLayout = create("UIGridLayout", {
+        CellSize = UDim2.new(0.25, -8, 0, 102),
+        CellPadding = UDim2.fromOffset(10, 10),
+        FillDirection = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Left,
+        VerticalAlignment = Enum.VerticalAlignment.Top,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, actionGrid)
+
+    local function createActionCard(order, iconName, title, desc, onActivate)
+        local card = create("TextButton", {
+            Name = "Action_" .. title:gsub("%s", ""),
+            BackgroundColor3 = Theme.Panel,
+            BorderSizePixel = 0,
+            Text = "",
+            AutoButtonColor = false,
+            LayoutOrder = order,
+            ZIndex = 5,
+        }, actionGrid)
+        corner(card, 12)
+        ThemeEngine.registerSurface(card, "card", { withRimGradient = false })
+        ThemeEngine.bindSoftButton(card, { BackgroundColor3 = Theme.Hover }, 1.02)
+        ThemeEngine.makeSelectable(card, true)
+
+        local emblem = create("Frame", {
+            Position = UDim2.fromOffset(14, 14),
+            Size = UDim2.fromOffset(30, 30),
+            BackgroundColor3 = Theme.AccentSoft,
+            BorderSizePixel = 0,
+            ZIndex = 6,
+        }, card)
+        corner(emblem, 8)
+        ThemeEngine.registerRole(emblem, "BackgroundColor3", "AccentSoft")
+        ThemeEngine.Icons.build(iconName, emblem, { size = 15, colorRole = "Accent", zIndex = 7 })
+
+        create("TextLabel", {
+            Position = UDim2.fromOffset(14, 52),
+            Size = UDim2.new(1, -28, 0, 16),
+            BackgroundTransparency = 1,
+            Text = title,
+            TextColor3 = Theme.PrimaryText,
+            Font = Theme.FontBold,
+            TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 6,
+        }, card)
+        create("TextLabel", {
+            Position = UDim2.fromOffset(14, 70),
+            Size = UDim2.new(1, -28, 0, 26),
+            BackgroundTransparency = 1,
+            Text = desc,
+            TextColor3 = Theme.MutedText,
+            Font = Theme.Font,
+            TextSize = 10,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            ZIndex = 6,
+        }, card)
+
+        card.Activated:Connect(onActivate)
+        return card
+    end
+
+    createActionCard(1, "chat", "New chat", "Start a fresh conversation with the AI.", createNewConversation)
+    createActionCard(2, "scripts", "Scripts", "Your saved scripts, ready to run.", function() setActiveTab("Scripts") end)
+    createActionCard(3, "code", "Code", "Write and test Lua in the sandbox.", function() setActiveTab("Code") end)
+    createActionCard(4, "settings", "Settings", "Model, keys and appearance.", function() AI.OpenSettingsView() end)
+
+    -- Recent / Saved toggle and a count
+    local modeRow = create("Frame", {
+        Name = "HomeListHeader",
+        Size = UDim2.new(1, 0, 0, 28),
+        BackgroundTransparency = 1,
+        LayoutOrder = 3,
+        ZIndex = 5,
+    }, UIRefs.HomeUI.View)
+    local modePill = create("Frame", {
+        Name = "RecentSavedPill",
+        Size = UDim2.fromOffset(160, 28),
+        BackgroundColor3 = Theme.SegmentedBg,
+        BorderSizePixel = 0,
+        ZIndex = 6,
+    }, modeRow)
+    corner(modePill, 8)
+    ThemeEngine.registerSurface(modePill, "segmented", { withRimGradient = false })
+    padding(modePill, 3, 3, 3, 3)
+    create("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 3),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, modePill)
+    for idx, mode in ipairs({ "Recent", "Saved" }) do
+        local modeButton = create("TextButton", {
+            Name = "Mode_" .. mode,
+            Size = UDim2.fromOffset(77, 22),
+            BackgroundColor3 = Theme.Hover,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Text = mode,
+            TextColor3 = Theme.MutedText,
+            Font = Theme.FontMedium,
+            TextSize = 11,
+            AutoButtonColor = false,
+            LayoutOrder = idx,
+            ZIndex = 7,
+        }, modePill)
+        corner(modeButton, 6)
+        ThemeEngine.registerRole(modeButton, "BackgroundColor3", "Hover")
+        ThemeEngine.makeSelectable(modeButton, true)
+        modeButton.Activated:Connect(function()
+            homeListMode = mode
+            refreshHome()
+        end)
+        homeModeButtons[mode] = modeButton
+    end
+    homeCountLabel = create("TextLabel", {
+        Name = "HomeCount",
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        Size = UDim2.fromOffset(200, 18),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.MutedText,
+        Font = Theme.FontCode,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 6,
+    }, modeRow)
+
+    -- Tile grid: two columns of recent chats or saved scripts
+    homeTileGrid = create("Frame", {
+        Name = "HomeTiles",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 4,
+        ZIndex = 5,
+    }, UIRefs.HomeUI.View)
+    create("UIGridLayout", {
+        CellSize = UDim2.new(0.5, -5, 0, 60),
+        CellPadding = UDim2.fromOffset(10, 10),
+        FillDirection = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Left,
+        VerticalAlignment = Enum.VerticalAlignment.Top,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, homeTileGrid)
+
+    local function createHomeTile(order, title, meta, metaFont, onActivate)
+        local tile = create("TextButton", {
+            Name = "HomeTile",
+            BackgroundColor3 = Theme.Panel,
+            BorderSizePixel = 0,
+            Text = "",
+            AutoButtonColor = false,
+            LayoutOrder = order,
+            ZIndex = 5,
+        }, homeTileGrid)
+        corner(tile, 10)
+        ThemeEngine.registerSurface(tile, "card", { withRimGradient = false })
+        ThemeEngine.bindSoftButton(tile, { BackgroundColor3 = Theme.Hover }, 1.015)
+        ThemeEngine.makeSelectable(tile, true)
+        create("TextLabel", {
+            Position = UDim2.fromOffset(14, 12),
+            Size = UDim2.new(1, -28, 0, 18),
+            BackgroundTransparency = 1,
+            Text = title,
+            TextColor3 = Theme.PrimaryText,
+            Font = Theme.FontBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 6,
+        }, tile)
+        create("TextLabel", {
+            Position = UDim2.fromOffset(14, 34),
+            Size = UDim2.new(1, -28, 0, 14),
+            BackgroundTransparency = 1,
+            Text = meta,
+            TextColor3 = Theme.MutedText,
+            Font = metaFont,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 6,
+        }, tile)
+        tile.Activated:Connect(onActivate)
+        return tile
+    end
+
+    refreshHome = function()
+        for _, child in ipairs(homeTileGrid:GetChildren()) do
+            if child.Name == "HomeTile" or child.Name == "HomeEmpty" then child:Destroy() end
+        end
+        for mode, button in pairs(homeModeButtons) do
+            local active = mode == homeListMode
+            button.BackgroundTransparency = active and 0 or 1
+            button.TextColor3 = active and Theme.PrimaryText or Theme.MutedText
+            button.Font = active and Theme.FontBold or Theme.FontMedium
+        end
+
+        local items
+        if homeListMode == "Recent" then
+            items = conversations
+        else
+            items = _G.listHubScripts()
+        end
+        local isRecent = homeListMode == "Recent"
+        homeCountLabel.Text = tostring(#items) .. (isRecent
+            and (#items == 1 and " chat" or " chats")
+            or (#items == 1 and " script" or " scripts"))
+
+        if #items == 0 then
+            local empty = create("Frame", {
+                Name = "HomeEmpty",
+                Size = UDim2.new(1, 0, 0, 60),
+                BackgroundColor3 = Theme.Panel,
+                BorderSizePixel = 0,
+                LayoutOrder = 1,
+                ZIndex = 5,
+            }, homeTileGrid)
+            corner(empty, 10)
+            ThemeEngine.registerSurface(empty, "card", { withRimGradient = false })
+            create("TextLabel", {
+                Position = UDim2.fromOffset(14, 0),
+                Size = UDim2.new(1, -28, 1, 0),
+                BackgroundTransparency = 1,
+                Text = isRecent
+                    and "No conversations yet. Start a new chat to see it here."
+                    or "No saved scripts yet. Save one from the Code workspace.",
+                TextColor3 = Theme.MutedText,
+                Font = Theme.Font,
+                TextSize = 11,
+                TextWrapped = true,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 6,
+            }, empty)
+            return
+        end
+
+        for index, item in ipairs(items) do
+            if isRecent then
+                local messageCount = #(item.history or {})
+                createHomeTile(index, item.title or "New conversation",
+                    messageCount .. (messageCount == 1 and " message" or " messages"), Theme.FontCode, function()
+                        showConversation(item.id)
+                        setActiveTab("Chat")
+                    end)
+            else
+                createHomeTile(index, item.name, tostring(item.description or "Saved Lua script"), Theme.Font, function()
+                    UIRefs.CodeTextBox.Text = item.source or (_G.readHubScript(item.name) or "")
+                    UIRefs.ScriptUI.NameBox.Text = item.name
+                    UIRefs.ScriptUI.LoadedName = item.name
+                    UIRefs.ScriptUI.DescriptionBox.Text = item.description or "Edited Lua script"
+                    UIRefs.CodeHeaderTitle.Text = item.name .. ".lua"
+                    setActiveTab("Code")
+                end)
+            end
+        end
+    end
+    UIRefs.HomeUI.refresh = refreshHome
+end
+
+--============================================================
 --// TABS & COMPACT HEADER SWITCHER
 --============================================================
 local compactTabBtns = {}
-for idx, spec in ipairs({ { "Scripts", "scripts" }, { "Chat", "chat" }, { "Code", "code" } }) do
+for idx, spec in ipairs({ { "Home", "home" }, { "Chat", "chat" }, { "Scripts", "scripts" }, { "Code", "code" } }) do
     local tName, icName = spec[1], spec[2]
     local btn, ic = ThemeEngine.createIconButton(UIRefs.CompactTabs, {
         name = "Compact_" .. tName, icon = icName, size = 28, iconSize = 13, order = idx, zIndex = 10,
@@ -2592,17 +2807,25 @@ end
 
 AI.UpdateUIForTab = function(tab)
     if SettingsView then SettingsView.Visible = false end
+    if UIRefs.HomeUI and UIRefs.HomeUI.View then UIRefs.HomeUI.View.Visible = false end
     if UIRefs.ScriptUI and UIRefs.ScriptUI.View then UIRefs.ScriptUI.View.Visible = false end
     if UIRefs.CodeEditorFrame then UIRefs.CodeEditorFrame.Visible = false end
     if UIRefs.ChatStage then UIRefs.ChatStage.Visible = false end
     if UIRefs.InputBar then UIRefs.InputBar.Visible = false end
+    -- Settings in the footer shows the selected fill while its page is open.
+    if UIRefs.SettingsButton then
+        UIRefs.SettingsButton.BackgroundTransparency = activeView == "settings" and 0 or 1
+    end
 
     if activeView == "settings" then
         if SettingsView then SettingsView.Visible = true end
         return
     end
 
-    if tab == "Scripts" then
+    if tab == "Home" then
+        if UIRefs.HomeUI and UIRefs.HomeUI.View then UIRefs.HomeUI.View.Visible = true end
+        if UIRefs.HomeUI and UIRefs.HomeUI.refresh then UIRefs.HomeUI.refresh() end
+    elseif tab == "Scripts" then
         if UIRefs.ScriptUI and UIRefs.ScriptUI.View then UIRefs.ScriptUI.View.Visible = true end
         if UIRefs.ScriptUI and UIRefs.ScriptUI.refreshCards then UIRefs.ScriptUI.refreshCards() end
     elseif tab == "Code" then
@@ -2619,6 +2842,8 @@ AI.OpenSettingsView = function()
     setMenuOpen(nil)
     toggleEffortPopup(false)
     if UIRefs.ShellMotion.compact then setDrawerOpen(false) end
+    -- The settings page replaces the tab content, so no rail tab stays selected.
+    for _, entry in pairs(tabButtons) do styleNavEntry(entry, false) end
     AI.UpdateUIForTab(activeTab)
     if UIRefs.ChatTitle then UIRefs.ChatTitle.Text = "Settings" end
     if UIRefs.ChatSub then UIRefs.ChatSub.Text = "Appearance, AI & accessibility" end
@@ -2632,28 +2857,28 @@ setActiveTab = function(name)
         UIRefs.ChatTitle.Text = (name == "Chat" and conversation and conversation.title)
             or (name == "Code" and "Code Workspace")
             or (name == "Scripts" and "Script Library")
+            or (name == "Home" and "Home")
             or "Dr4gonik Hub"
     end
-    local index = name == "Scripts" and 1 or (name == "Chat" and 2 or 3)
-    tween(UIRefs.TabIndicator, { Position = UDim2.new((index - 1) / 3, 3, 0, 3) }, 0.22, Enum.EasingStyle.Quint)
     for tabName, entry in pairs(tabButtons) do
-        local isActive = tabName == name
-        tween(entry.label, { TextColor3 = isActive and Theme.PrimaryText or Theme.MutedText }, 0.14)
-        entry.label.Font = isActive and Theme.FontBold or Theme.FontMedium
-        ThemeEngine.Icons.recolor(entry.icon, isActive and "PrimaryText" or "MutedText")
+        styleNavEntry(entry, tabName == name)
     end
     for tabName, cEntry in pairs(compactTabBtns) do
         local isActive = tabName == name
         ThemeEngine.Icons.recolor(cEntry.icon, isActive and "Accent" or "MutedText")
     end
     if UIRefs.ChatSub then
-        UIRefs.ChatSub.Text = (name == "Scripts" and "Script library") or (name == "Chat" and (AI.Provider .. " · " .. AI.Model)) or "Code workspace"
+        UIRefs.ChatSub.Text = (name == "Home" and "Start here")
+            or (name == "Scripts" and "Script library")
+            or (name == "Chat" and (AI.Provider .. " · " .. AI.Model))
+            or "Code workspace"
     end
     if UIRefs.RefreshStatusCluster then UIRefs.RefreshStatusCluster() end
     if UIRefs.ShellMotion.compact then setDrawerOpen(false) end
     AI.UpdateUIForTab(name)
 end
 
+UIRefs.HomeTab.Activated:Connect(function() setActiveTab("Home") end)
 UIRefs.CoworkTab.Activated:Connect(function() setActiveTab("Scripts") end)
 UIRefs.ChatTab.Activated:Connect(function()
     if selectedConversationId and RuntimeDiagnostics.ChatHistoryLoadedFor ~= selectedConversationId then
@@ -2670,9 +2895,6 @@ AI.SearchOpen = false
 UIRefs.SearchButton.Activated:Connect(function()
     setActiveTab("Chat")
     UIRefs.ChatSearchBox:CaptureFocus()
-end)
-UIRefs.FilesButton.Activated:Connect(function()
-    setActiveTab("Scripts")
 end)
 UIRefs.BackButton.Activated:Connect(function()
     local currentIndex = 1
@@ -2728,13 +2950,17 @@ local function updateResponsiveLayout()
         UIRefs.StatusCluster.Visible = false
         UIRefs.NavButtons.Visible = false
         UIRefs.DividerHitbox.Visible = false
-        UIRefs.RightPane.Position = UDim2.fromOffset(0, 0)
-        UIRefs.RightPane.Size = UDim2.fromScale(1, 1)
-        UIRefs.LeftPane.Size = UDim2.new(0, math.min(256, vp.X - 48), 1, -UIRefs.SHELL_INSET * 2)
+        UIRefs.BrandTitle.Visible = false
+        UIRefs.RightPane.Position = UDim2.fromOffset(0, UIRefs.BODY_TOP)
+        UIRefs.RightPane.Size = UDim2.new(1, 0, 1, -UIRefs.BODY_TOP)
+        UIRefs.LeftPane.Size = UDim2.new(0, math.min(256, vp.X - 48), 1, -(UIRefs.BODY_TOP + UIRefs.SHELL_INSET))
+        if UIRefs.HomeUI and UIRefs.HomeUI.actionLayout then
+            UIRefs.HomeUI.actionLayout.CellSize = UDim2.new(0.5, -5, 0, 102)
+        end
         if not wasCompact then
             UIRefs.ShellMotion.drawerOpen = false
             UIRefs.LeftPane.Visible = false
-            UIRefs.LeftPane.Position = UDim2.fromOffset(-(sidebarWidth + 16), UIRefs.SHELL_INSET)
+            UIRefs.LeftPane.Position = UDim2.fromOffset(-(sidebarWidth + 16), UIRefs.BODY_TOP)
             UIRefs.DrawerBackdrop.Visible = false
         end
     else
@@ -2742,8 +2968,12 @@ local function updateResponsiveLayout()
         UIRefs.CompactTabs.Visible = false
         UIRefs.StatusCluster.Visible = true
         UIRefs.NavButtons.Visible = true
+        UIRefs.BrandTitle.Visible = true
         UIRefs.ShellMotion.drawerOpen = false
         setSidebarWidth(sidebarWidth)
+        if UIRefs.HomeUI and UIRefs.HomeUI.actionLayout then
+            UIRefs.HomeUI.actionLayout.CellSize = UDim2.new(0.25, -8, 0, 102)
+        end
     end
 end
 
@@ -2752,6 +2982,7 @@ UIRefs.ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateResponsi
 UIRefs.WindowState.setBodyVisible = function(visible)
     if UIRefs.Footer then UIRefs.Footer.Visible = visible end
     if UIRefs.SidebarScroll then UIRefs.SidebarScroll.Visible = visible end
+    if UIRefs.SettingsButton then UIRefs.SettingsButton.Visible = visible end
     if visible then
         AI.UpdateUIForTab(activeTab)
     else
@@ -2759,6 +2990,7 @@ UIRefs.WindowState.setBodyVisible = function(visible)
         if UIRefs.InputBar then UIRefs.InputBar.Visible = false end
         if UIRefs.ScriptUI and UIRefs.ScriptUI.View then UIRefs.ScriptUI.View.Visible = false end
         if UIRefs.CodeEditorFrame then UIRefs.CodeEditorFrame.Visible = false end
+        if UIRefs.HomeUI and UIRefs.HomeUI.View then UIRefs.HomeUI.View.Visible = false end
         if SettingsView then SettingsView.Visible = false end
     end
 end
@@ -2777,20 +3009,17 @@ UIRefs.WindowState.setState = function(newState)
         local goal = { Size = UIRefs.WindowState.normalSize }
         if previousState == "maximized" then goal.Position = UIRefs.WindowState.normalPosition end
         tween(UIRefs.MainFrame, goal, 0.22)
-        UIRefs.StartAmbientMotion()
     elseif newState == "minimized" then
         tween(UIRefs.MainFrame, {
             Size = UDim2.fromOffset(UIRefs.WindowState.normalSize.X.Offset, UIRefs.MINIMIZED_HEIGHT),
             Position = previousState == "maximized" and UIRefs.WindowState.normalPosition or UIRefs.MainFrame.Position,
         }, 0.22)
-        UIRefs.StopAmbientMotion()
     else
         local vp = viewportSize()
         tween(UIRefs.MainFrame, {
             Size = UDim2.fromOffset(math.max(420, vp.X - 32), math.max(300, vp.Y - 32)),
             Position = UDim2.fromOffset(16, 16),
         }, 0.22)
-        UIRefs.StartAmbientMotion()
     end
     updateResponsiveLayout()
 end
@@ -2802,8 +3031,7 @@ UIRefs.MaxBtn.Activated:Connect(function()
     UIRefs.WindowState.setState(UIRefs.WindowState.state == "maximized" and "normal" or "maximized")
 end)
 UIRefs.CloseBtn.Activated:Connect(function()
-    -- X exits the hub: stop motion, release every global connection, then destroy the UI.
-    UIRefs.StopAmbientMotion()
+    -- X exits the hub: release every global connection, then destroy the UI.
     for key, conn in pairs(UIRefs.ShellConnections) do
         conn:Disconnect()
         UIRefs.ShellConnections[key] = nil
@@ -2832,7 +3060,7 @@ UIRefs.DividerHitbox.InputBegan:Connect(function(input)
     end
 end)
 
--- Drag with Glass Shell Inertia & Lift
+-- Drag with inertia & lift
 do
     local sm = UIRefs.ShellMotion
     local function getPointer(input)
@@ -2888,7 +3116,7 @@ do
             if ok then
                 for _, obj in ipairs(hits) do
                     if obj ~= UIRefs.MainFrame and obj:IsDescendantOf(UIRefs.MainFrame) then
-                        if obj:IsA("TextBox") or obj == UIRefs.DividerHitbox or (obj.Active and not obj:IsA("ScrollingFrame") and not obj:IsA("GuiButton") and obj ~= UIRefs.TitleGroup and obj ~= UIRefs.InputBar) then
+                        if obj:IsA("TextBox") or obj == UIRefs.DividerHitbox or (obj.Active and not obj:IsA("ScrollingFrame") and not obj:IsA("GuiButton") and obj ~= UIRefs.TitleGroup and obj ~= UIRefs.TitleBar and obj ~= UIRefs.InputBar) then
                             return
                         end
                     end
@@ -2907,6 +3135,7 @@ do
     end
 
     UIRefs.TitleGroup.InputBegan:Connect(function(input) beginDrag(input, true) end)
+    UIRefs.TitleBar.InputBegan:Connect(function(input) beginDrag(input, true) end)
     UIRefs.ShellConnections.inputBegan = UIRefs.UserInputService.InputBegan:Connect(function(input, gp)
         beginDrag(input, false)
         if gp then return end
@@ -2954,11 +3183,6 @@ do
             sm.dragActive = true
             sm.curX = UIRefs.MainFrame.Position.X.Offset
             sm.curY = UIRefs.MainFrame.Position.Y.Offset
-            if UIRefs.MainShadow then
-                pcall(function()
-                    tween(UIRefs.MainShadow, { Offset = UDim2.fromOffset(0, 18), Transparency = 0.34 }, 0.20)
-                end)
-            end
             if not ThemeEngine.isReducedMotion() and not sm.dragConn then
                 sm.dragConn = UIRefs.RunService.RenderStepped:Connect(stepDrag)
                 UIRefs.ShellConnections.drag = sm.dragConn
@@ -2987,11 +3211,6 @@ do
                 RuntimeDiagnostics.DragPointerType = nil
                 if sm.dragActive then
                     sm.dragActive = false
-                    if UIRefs.MainShadow then
-                        pcall(function()
-                            tween(UIRefs.MainShadow, { Offset = UDim2.fromOffset(0, 8), Transparency = AI.HighContrast and 1 or (ThemeEngine.isGlassTransparent() and 0.48 or 0.65) }, 0.20)
-                        end)
-                    end
                     if not ThemeEngine.isReducedMotion() then
                         local vp = viewportSize()
                         local fs = UIRefs.MainFrame.AbsoluteSize
@@ -3051,7 +3270,7 @@ else
     chatHasContent = false
 end
 
-setActiveTab("Scripts")
+setActiveTab("Home")
 UIRefs.ScriptUI.refreshCards()
 UIRefs.RefreshGlassAndAccessibility()
 

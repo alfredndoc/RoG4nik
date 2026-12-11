@@ -7,6 +7,8 @@ local REQUIRED_SIGNATURES = {
         "local UIRefs = {}",
         'UIRefs.InputBar = create("Frame", {',
         'UIRefs.InputBox = create("TextBox", {',
+        'UIRefs.TitleBar = create("Frame", {',
+        "UIRefs.HomeUI = {}",
         "UIRefs.RefreshGlassAndAccessibility",
     },
     ["modules/ThemeEngine.lua"] = {
@@ -31,6 +33,11 @@ local FORBIDDEN_SIGNATURES = {
     ["Core.lua"] = {
         "ExperimentalGlassShell",
         "LeftPaneEdgeFill",
+        "StartAmbientMotion",
+        "BackdropGradient",
+        "HeaderAccent",
+        "SegmentedControl",
+        "SidebarHeader",
     },
     ["modules/SettingsView.lua"] = {
         "APPEARANCE_MODES_WIP",

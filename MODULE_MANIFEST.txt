@@ -1,7 +1,8 @@
 ### Module responsibilities
 
-- **Themes.lua** — Unified color presets (`Violet`, `Midnight`, `Amber`, `Crimson`, `Obsidian`, `Alabaster`), legacy preset migration (`resolveThemeName`), and High-Contrast switching to flat solid surfaces.
-- **ThemeEngine.lua** — Unified theme, surface, icon, and accessibility engine: owns `ThemeEngine.CurrentThemeName`, `Theme` tokens (`BuilderSans` / `RobotoMono`), `registerSurface` / `refreshAllSurfaces` (handling Glass Transparency vs. Solid Opaque mode with identical tokens and layout), `ThemeEngine.Icons` (pure geometric vector icon builder with zero external `rbxassetid`s), `GuiService.PreferredTextSize` & manual text scaling, `ReducedMotion` support, gamepad `SelectionImageObject`, and `ThemeEngine.Notify` toasts.
+- **Themes.lua** — Flat color presets (`Rose`, `Azure`, `Mint`, `Amber`, `Light`), legacy preset migration (`resolveThemeName`, default `Rose`), and High-Contrast switching to flat solid surfaces.
+- **ThemeEngine.lua** — Unified theme, surface, icon, and accessibility engine: owns `ThemeEngine.CurrentThemeName`, `Theme` tokens (`BuilderSans` / `RobotoMono`), `registerSurface` / `refreshAllSurfaces` (solid surfaces with 1px hairline rims), `ThemeEngine.Icons` (pure geometric vector icon builder with zero external `rbxassetid`s, including `home`), `GuiService.PreferredTextSize` & manual text scaling, `ReducedMotion` support, gamepad `SelectionImageObject`, and `ThemeEngine.Notify` toasts.
+- **Core.lua** — Shell and layout: full-width title bar (brand and title left, centered search that opens chat filtering, window controls right), icon-and-label rail (Home, Chat, Scripts, Code, Folders & Notes, recent chats, New chat at the top, Settings pinned above the profile footer), the Home page (hero, four action cards, Recent/Saved tile grid), and the chat, code and scripts views. `UIRefs.RefreshGlassAndAccessibility` stays defined because SettingsView and the loader depend on it.
 - **SystemPrompt.lua** — Hidden system prompt and prompt builder.
 - **Sandbox.lua** — Sandbox executor (`runInSandbox`), script library (`listHubScripts`, `readHubScript`, `saveHubScript`, `editHubScript`, `editHubScriptLine`, `runHubScript`, `deleteHubScript`), workspace inspector, `remember`, and `duckduckgoInstantAnswer`.
 - **SettingsView.lua** — One scrolling settings page in fixed order: Appearance (theme swatch grid), Accessibility (text scaling `Auto` / `85%` / `100%` / `115%` / `130%`, High-Contrast mode, Reduced Motion, keyboard/gamepad guide), AI (provider, credentials, generation, chat behavior, connection), and runtime diagnostics. Label-left / control-right rows.
@@ -11,7 +12,7 @@
 
 ### Key behavior and features
 
-- `GlassShell.lua` has been deleted. Every surface is now flat and solid; `ThemeEngine.isGlassTransparent()` always returns `false` so older call sites keep working until Core is cleaned up.
+- `GlassShell.lua` has been deleted. Every surface is flat and solid, and the shell has no gradients, drifting backdrops, shadow glow or HUD ticks. `ThemeEngine.isGlassTransparent()` still exists and always returns `false`; no caller depends on it now, so it can be removed in cleanup.
 - The default theme is **Rose** (dark neutral canvas, Rose accent). Legacy preset names resolve to the new palettes.
 - Responsive layout adapts between a resizable desktop split workbench (`>= 680px`) and a compact mobile slide-over drawer + top icon tab strip (`< 680px`).
 - All interactive controls use `.Activated`, `Selectable = true`, and a custom themed focus ring for mouse, touch, and gamepad parity.
