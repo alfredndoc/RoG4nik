@@ -18,7 +18,7 @@ local REQUIRED_SIGNATURES = {
         "AIRequest startup could not find the composer TextBox",
     },
     ["modules/SettingsView.lua"] = {
-        "Glass Shell Transparency",
+        "SettingsScroll",
         "PreferredTextSize",
     },
     ["modules/Messages.lua"] = {
@@ -34,6 +34,7 @@ local FORBIDDEN_SIGNATURES = {
     },
     ["modules/SettingsView.lua"] = {
         "APPEARANCE_MODES_WIP",
+        "AI.GlassTransparency",
     },
 }
 

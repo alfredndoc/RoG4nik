@@ -2,8 +2,8 @@
 --// UNIFIED THEME, SURFACE, ICON & ACCESSIBILITY ENGINE
 --============================================================
 local ThemeEngine = {
-    CurrentThemeName = "Violet",
-    AppliedThemeName = "Violet",
+    CurrentThemeName = "Rose",
+    AppliedThemeName = "Rose",
     DebugLoggingEnabled = false,
 }
 
@@ -84,7 +84,7 @@ function ThemeEngine.applyThemePreset(name, highContrast)
     local resolved = resolveThemeName(name)
     local base = Themes[resolved]
     if not base then return false end
-    -- High Contrast keeps the standard palette; its flat, solid look comes from isGlassTransparent().
+    -- High Contrast keeps the standard palette; surfaces are always flat and solid.
     local effective = base
     for key, value in pairs(effective) do
         Theme[key] = value
@@ -188,7 +188,7 @@ local THEME_KEY_PRIORITY = {
 }
 
 local THEME_COLOR_KEY_FALLBACK = {}
-for key, value in pairs(Themes.Violet) do
+for key, value in pairs(Themes.Rose) do
     if typeof(value) == "Color3" then
         THEME_COLOR_KEY_FALLBACK[#THEME_COLOR_KEY_FALLBACK + 1] = key
     end
@@ -346,104 +346,54 @@ ThemeEngine.padding = padding
 ThemeEngine.viewportSize = viewportSize
 
 --============================================================
---// UNIFIED GLASS & SOLID SURFACE ENGINE
+--// UNIFIED SOLID SURFACE ENGINE
 --============================================================
+-- Surfaces are always flat and opaque. The glass look was retired, so this
+-- always reports false; older call sites that still ask stay correct.
 local function isGlassTransparent()
-    -- High Contrast always renders flat, opaque base colors: no glass, gradients, or blur.
-    if type(AI) == "table" and AI.HighContrast == true then return false end
-    return type(AI) ~= "table" or AI.GlassTransparency ~= false
+    return false
 end
 ThemeEngine.isGlassTransparent = isGlassTransparent
 
 local SURFACE_SPECS = {
-    root = {
-        glassTrans = 0.08, solidTrans = 0, role = "Background",
-        rimGlassDark = 0.42, rimGlassLight = 0.32, rimSolid = 0.15,
-    },
-    rail = {
-        glassTrans = 0.34, solidTrans = 0, role = "Sidebar",
-        rimGlassDark = 0.80, rimGlassLight = 0.52, rimSolid = 0.30,
-    },
-    card = {
-        glassTrans = 0.24, solidTrans = 0, role = "Panel",
-        rimGlassDark = 0.84, rimGlassLight = 0.58, rimSolid = 0.32,
-    },
-    well = {
-        glassTrans = 0.28, solidTrans = 0, role = "PanelRaised",
-        rimGlassDark = 0.82, rimGlassLight = 0.55, rimSolid = 0.28,
-    },
-    segmented = {
-        glassTrans = 0.32, solidTrans = 0, role = "SegmentedBg",
-        rimGlassDark = 0.82, rimGlassLight = 0.55, rimSolid = 0.28,
-    },
-    popup = {
-        glassTrans = 0.08, solidTrans = 0, role = "PanelRaised",
-        rimGlassDark = 0.74, rimGlassLight = 0.46, rimSolid = 0.14,
-    },
-    pill = {
-        glassTrans = 0.46, solidTrans = 0, role = "PanelRaised",
-        rimGlassDark = 0.85, rimGlassLight = 0.58, rimSolid = 0.35,
-    },
-    bubbleUser = {
-        glassTrans = 0.12, solidTrans = 0, role = "AccentSoft",
-        rimGlassDark = 0.36, rimGlassLight = 0.28, rimSolid = 0.22, rimRole = "Accent",
-    },
-    bubbleBot = {
-        glassTrans = 0.20, solidTrans = 0, role = "Panel",
-        rimGlassDark = 0.78, rimGlassLight = 0.54, rimSolid = 0.30,
-    },
+    root = { role = "Background", rimSolid = 0.15 },
+    rail = { role = "Sidebar", rimSolid = 0.30 },
+    card = { role = "Panel", rimSolid = 0.32 },
+    well = { role = "PanelRaised", rimSolid = 0.28 },
+    segmented = { role = "SegmentedBg", rimSolid = 0.28 },
+    popup = { role = "PanelRaised", rimSolid = 0.14 },
+    pill = { role = "PanelRaised", rimSolid = 0.35 },
+    bubbleUser = { role = "AccentSoft", rimSolid = 0.22, rimRole = "Accent" },
+    bubbleBot = { role = "Panel", rimSolid = 0.30 },
 }
 
 local function applySurfaceInstance(obj, specMeta)
     if not obj or not obj.Parent then return end
     local spec = SURFACE_SPECS[specMeta.tier] or SURFACE_SPECS.card
-    local glass = isGlassTransparent()
     local role = specMeta.roleOverride or spec.role
 
-    if specMeta.tier == "root" then
-        if glass then
-            obj.BackgroundColor3 = Color3.new(1, 1, 1)
-            obj.BackgroundTransparency = spec.glassTrans
-        else
-            obj.BackgroundColor3 = Theme[role] or Theme.Background
-            obj.BackgroundTransparency = 0
-        end
-        if specMeta.backdropGradient then
-            specMeta.backdropGradient.Enabled = glass
-            if glass then
-                specMeta.backdropGradient.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Theme.GradA),
-                    ColorSequenceKeypoint.new(0.55, Theme.GradB),
-                    ColorSequenceKeypoint.new(1, Theme.GradC),
-                })
-            end
-        end
-    else
-        obj.BackgroundColor3 = Theme[role] or Theme.Panel
-        if specMeta.hiddenWhenIdle then
-            -- Surfaces that start transparent until hovered/selected only switch color role
-        else
-            obj.BackgroundTransparency = glass and spec.glassTrans or spec.solidTrans
-        end
+    obj.BackgroundColor3 = Theme[role] or Theme.Panel
+    -- Surfaces that start transparent until hovered/selected only switch color role.
+    if not specMeta.hiddenWhenIdle then
+        obj.BackgroundTransparency = 0
+    end
+    if specMeta.backdropGradient then
+        specMeta.backdropGradient.Enabled = false
     end
 
-    if specMeta.stroke then
-        local st = specMeta.stroke
+    local st = specMeta.stroke
+    if st then
         if spec.rimRole then
             st.Color = Theme[spec.rimRole] or Theme.Accent
             registerRole(st, "Color", spec.rimRole)
-        elseif glass then
-            st.Color = Theme.IsLight and Theme.Border or Theme.White
-            registerRole(st, "Color", Theme.IsLight and "Border" or "White")
         else
             st.Color = Theme.Border
             registerRole(st, "Color", "Border")
         end
-        local baseT = glass and (Theme.IsLight and spec.rimGlassLight or spec.rimGlassDark) or spec.rimSolid
         st.Thickness = 1
-        st.Transparency = baseT
+        st.Transparency = spec.rimSolid
         if specMeta.rimGradient then
-            specMeta.rimGradient.Enabled = glass
+            specMeta.rimGradient.Enabled = false
         end
     end
 end
@@ -855,7 +805,7 @@ function ThemeEngine.Notify(text, kind, duration)
         Name = "HubToast",
         GroupTransparency = 1,
         BackgroundColor3 = Theme.PanelRaised,
-        BackgroundTransparency = isGlassTransparent() and 0.10 or 0,
+        BackgroundTransparency = 0,
         BorderSizePixel = 0,
         AutomaticSize = Enum.AutomaticSize.Y,
         Size = UDim2.new(1, 0, 0, 0),
@@ -931,9 +881,6 @@ local function collectThemeChanges(root, oldTheme, newTheme, preserveInFlightRol
     if not root then return changes, misses, stats end
 
     local function collectProperty(obj, property)
-        if property == "BackgroundColor3" and obj.Name == "MainWindow" and isGlassTransparent() then
-            return
-        end
         stats.colorPropertiesRead += 1
         local ok, current = pcall(function() return obj[property] end)
         if not ok then stats.unsupportedPropertyReads += 1; return end

@@ -1,5 +1,5 @@
 --============================================================
---// UNIFIED SETTINGS VIEW (AI · APPEARANCE · ACCESSIBILITY)
+--// UNIFIED SETTINGS VIEW · ONE SCROLLING PAGE (APPEARANCE · ACCESSIBILITY · AI)
 --============================================================
 local SettingsView
 local setEffortIndex
@@ -18,89 +18,21 @@ do
         ZIndex = 5,
     }, UIRefs.Content)
 
-    local SettingsTabs = create("Frame", {
-        Name = "SettingsTabs",
-        Size = UDim2.new(1, 0, 0, 38),
-        BackgroundColor3 = Theme.SegmentedBg,
+    -- One scrolling page: sections stack in a fixed order instead of living behind tabs.
+    local SettingsScroll = create("ScrollingFrame", {
+        Name = "SettingsScroll",
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
-        ZIndex = 6,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+        ZIndex = 5,
     }, SettingsView)
-    corner(SettingsTabs, 10)
-    ThemeEngine.registerSurface(SettingsTabs, "segmented", { withRimGradient = false })
-    padding(SettingsTabs, 3, 3, 3, 3)
-    create("UIListLayout", {
-        FillDirection = Enum.FillDirection.Horizontal,
-        VerticalAlignment = Enum.VerticalAlignment.Center,
-        Padding = UDim.new(0, 3),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    }, SettingsTabs)
-
-    local function makeTabButton(title, order)
-        local btn = create("TextButton", {
-            Name = title .. "SettingsTab",
-            Size = UDim2.new(1 / 3, -2, 1, 0),
-            BackgroundColor3 = Theme.Hover,
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            Text = title,
-            TextColor3 = Theme.MutedText,
-            Font = Theme.FontBold,
-            TextSize = 11,
-            AutoButtonColor = false,
-            LayoutOrder = order,
-            ZIndex = 7,
-        }, SettingsTabs)
-        corner(btn, 7)
-        ThemeEngine.makeSelectable(btn, true)
-        return btn
-    end
-
-    local AITabButton = makeTabButton("AI", 1)
-    local AppearanceTabButton = makeTabButton("Appearance", 2)
-    local AccessibilityTabButton = makeTabButton("Accessibility", 3)
-
-    local function makeSettingsScroller(name)
-        local scroll = create("ScrollingFrame", {
-            Name = name,
-            Position = UDim2.new(0, 0, 0, 48),
-            Size = UDim2.new(1, 0, 1, -48),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ScrollingDirection = Enum.ScrollingDirection.Y,
-            AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            CanvasSize = UDim2.new(0, 0, 0, 0),
-            Visible = false,
-            ZIndex = 5,
-        }, SettingsView)
-        ThemeEngine.styleScrollBar(scroll)
-        create("UIListLayout", { Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
-        padding(scroll, 2, 8, 4, 16)
-        return scroll
-    end
-
-    local AISettingsScroll = makeSettingsScroller("AISettingsScroll")
-    local AppearanceSettingsScroll = makeSettingsScroller("AppearanceSettingsScroll")
-    local AccessibilitySettingsScroll = makeSettingsScroller("AccessibilitySettingsScroll")
-
-    local tabMap = {
-        AI = { btn = AITabButton, scroll = AISettingsScroll },
-        Appearance = { btn = AppearanceTabButton, scroll = AppearanceSettingsScroll },
-        Accessibility = { btn = AccessibilityTabButton, scroll = AccessibilitySettingsScroll },
-    }
-
-    local function setSettingsTab(tabName)
-        for name, entry in pairs(tabMap) do
-            local active = name == tabName
-            entry.scroll.Visible = active
-            entry.btn.BackgroundTransparency = active and 0 or 1
-            entry.btn.TextColor3 = active and Theme.PrimaryText or Theme.MutedText
-        end
-        if closeProviderDropdown then closeProviderDropdown(false) end
-    end
-    AITabButton.Activated:Connect(function() setSettingsTab("AI") end)
-    AppearanceTabButton.Activated:Connect(function() setSettingsTab("Appearance") end)
-    AccessibilityTabButton.Activated:Connect(function() setSettingsTab("Accessibility") end)
-    setSettingsTab("AI")
+    ThemeEngine.styleScrollBar(SettingsScroll)
+    create("UIListLayout", { Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }, SettingsScroll)
+    padding(SettingsScroll, 2, 12, 4, 16)
 
     local function makeSection(title, order, parentScroll)
         local section = create("Frame", {
@@ -209,23 +141,9 @@ do
     end
 
     --========================================================
-    --// TAB 2: APPEARANCE & GLASS SHELL
+    --// SECTION 1: APPEARANCE (flat, solid surfaces)
     --========================================================
-    local GlassSection = makeSection("Glass Shell & Surface", 1, AppearanceSettingsScroll)
-    addToggleRow(
-        GlassSection,
-        "Glass Shell Transparency",
-        "Frosted translucent panels with animated backdrop gradients and luminous rims. Turn off for crisp solid opaque surfaces.",
-        function() return AI.GlassTransparency ~= false end,
-        function(v)
-            AI.GlassTransparency = v
-            UIRefs.RefreshGlassAndAccessibility()
-            ThemeEngine.Notify(v and "Glass transparency enabled" or "Solid opaque surface enabled", "info", 2.0)
-        end,
-        2
-    )
-
-    local PaletteSection = makeSection("Theme Palette", 2, AppearanceSettingsScroll)
+    local PaletteSection = makeSection("Theme Palette", 1, SettingsScroll)
     local paletteGrid = create("Frame", {
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -311,9 +229,9 @@ do
     end
 
     --========================================================
-    --// TAB 3: ACCESSIBILITY & DIAGNOSTICS
+    --// SECTION 2: ACCESSIBILITY (text scale, contrast, motion, navigation)
     --========================================================
-    local ScaleSection = makeSection("Text Scaling (PreferredTextSize)", 1, AccessibilitySettingsScroll)
+    local ScaleSection = makeSection("Text Scaling (PreferredTextSize)", 2, SettingsScroll)
     local scaleContainer = create("Frame", {
         Size = UDim2.new(1, 0, 0, 74),
         BackgroundColor3 = Theme.Panel,
@@ -393,7 +311,7 @@ do
         end)
     end
 
-    local ContrastSection = makeSection("Contrast & Motion", 2, AccessibilitySettingsScroll)
+    local ContrastSection = makeSection("Contrast & Motion", 3, SettingsScroll)
     addToggleRow(
         ContrastSection,
         "High-Contrast Mode",
@@ -410,7 +328,7 @@ do
     addToggleRow(
         ContrastSection,
         "Reduced Motion",
-        "Disables ambient gradient drift, rotating rims, drag inertia, and pop-in tweens (also honors OS ReducedMotionEnabled).",
+        "Turns off pop-in and drag-inertia animations (also honors the OS reduced-motion setting).",
         function() return AI.ReducedMotion == true end,
         function(v)
             AI.ReducedMotion = v
@@ -420,7 +338,7 @@ do
         3
     )
 
-    local NavSection = makeSection("Keyboard & Gamepad Navigation", 3, AccessibilitySettingsScroll)
+    local NavSection = makeSection("Keyboard & Gamepad Navigation", 4, SettingsScroll)
     local navCard = create("Frame", {
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -445,7 +363,7 @@ do
         ZIndex = 8,
     }, navCard)
 
-    local DiagSection = makeSection("Runtime Diagnostics", 4, AccessibilitySettingsScroll)
+    local DiagSection = makeSection("Runtime Diagnostics", 11, SettingsScroll)
     local RuntimeDebugLabel = create("TextLabel", {
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -494,7 +412,7 @@ do
             or (type(http) == "table" and type(http.request) == "function")
         local lines = {
             "Context: " .. (UIRefs.RunService:IsClient() and "client" or "server"),
-            "Theme: " .. ThemeEngine.CurrentThemeName .. " · Glass=" .. tostring(AI.GlassTransparency) .. " · HC=" .. tostring(AI.HighContrast),
+            "Theme: " .. ThemeEngine.CurrentThemeName .. " · HC=" .. tostring(AI.HighContrast),
             "HTTP=" .. tostring(transport) .. " · loadstring=" .. tostring(type(loadstring) == "function") .. " · fileIO=" .. tostring(type(readfile) == "function" and type(writefile) == "function"),
             "Sandbox runs: " .. tostring(#Sandbox.History) .. " · LastError: " .. tostring(RuntimeDiagnostics.LastError),
         }
@@ -502,9 +420,9 @@ do
     end)
 
     --========================================================
-    --// TAB 1: AI SETTINGS
+    --// SECTION 3: AI (provider, credentials, generation, behavior, connection)
     --========================================================
-    local ProviderSection = makeSection("AI Provider", 1, AISettingsScroll)
+    local ProviderSection = makeSection("AI Provider", 5, SettingsScroll)
     local ModelInput, EndpointInput
     local providerList = { "DeepSeek", "Gemini", "Groq", "OpenRouter", "Token Harbor", "OpenAI", "Custom" }
 
@@ -676,25 +594,36 @@ do
     end)
 
     local function makeFieldRow(section, titleText, initialText, placeholder, order)
+        -- WinUI-style row: label on the left, the input on the right.
         local row = create("Frame", {
-            Size = UDim2.new(1, 0, 0, 62),
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
             LayoutOrder = order,
             ZIndex = 7,
         }, section)
+        create("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
+            Padding = UDim.new(0, 12),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+        }, row)
         create("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 18),
+            Size = UDim2.new(0.44, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
             Text = titleText,
             TextColor3 = Theme.PrimaryText,
-            Font = Theme.FontBold,
-            TextSize = 11,
+            Font = Theme.FontMedium,
+            TextSize = 12,
+            TextWrapped = true,
             TextXAlignment = Enum.TextXAlignment.Left,
+            LayoutOrder = 1,
             ZIndex = 8,
         }, row)
         local box = create("TextBox", {
-            Position = UDim2.new(0, 0, 0, 22),
-            Size = UDim2.new(1, 0, 0, 38),
+            Size = UDim2.new(0.56, -12, 0, 36),
+            LayoutOrder = 2,
             BackgroundColor3 = Theme.Panel,
             BorderSizePixel = 0,
             Text = initialText or "",
@@ -714,7 +643,7 @@ do
         return box
     end
 
-    local CredentialsSection = makeSection("Model & Credentials", 2, AISettingsScroll)
+    local CredentialsSection = makeSection("Model & Credentials", 6, SettingsScroll)
     ModelInput = makeFieldRow(CredentialsSection, "Model ID", AI.Model, "deepseek-flash", 2)
     ModelInput.FocusLost:Connect(function() AI.Model = ModelInput.Text; saveSettings() end)
 
@@ -731,7 +660,7 @@ do
         end
     end)
 
-    local GenSection = makeSection("Generation", 3, AISettingsScroll)
+    local GenSection = makeSection("Generation", 7, SettingsScroll)
     local TemperatureInput = makeFieldRow(GenSection, "Temperature (0–2)", tostring(AI.Temperature), "0.7", 2)
     TemperatureInput.FocusLost:Connect(function()
         AI.Temperature = math.clamp(tonumber(TemperatureInput.Text) or 0.7, 0, 2)
@@ -763,7 +692,7 @@ do
         saveSettings()
     end)
 
-    local PromptSection = makeSection("System Instructions", 4, AISettingsScroll)
+    local PromptSection = makeSection("System Instructions", 8, SettingsScroll)
     local SystemPromptInput = create("TextBox", {
         Size = UDim2.new(1, 0, 0, 104),
         BackgroundColor3 = Theme.Panel,
@@ -788,7 +717,7 @@ do
     ThemeEngine.makeSelectable(SystemPromptInput, true)
     SystemPromptInput.FocusLost:Connect(function() AI.SystemPrompt = SystemPromptInput.Text; saveSettings() end)
 
-    local BehaviorSection = makeSection("Chat & Sandbox Behavior", 5, AISettingsScroll)
+    local BehaviorSection = makeSection("Chat & Sandbox Behavior", 9, SettingsScroll)
     local function bindAIBool(title, desc, key, order, onToggle)
         return addToggleRow(BehaviorSection, title, desc, function() return AI[key] end, function(v)
             AI[key] = v
@@ -817,7 +746,7 @@ do
     bindAIBool("Sandbox output capture", "Capture print/warn output inside [EXECUTE] blocks.", "CaptureOutput", 10)
     bindAIBool("Include workspace snapshot", "Attach a game.Workspace tree summary to requests.", "IncludeWorkspace", 11)
 
-    local ConnectionSection = makeSection("Connection & Reset", 6, AISettingsScroll)
+    local ConnectionSection = makeSection("Connection & Reset", 10, SettingsScroll)
     local ConnectionStatus = create("TextLabel", {
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
@@ -920,9 +849,9 @@ do
         TextSize = 10,
         TextWrapped = true,
         TextXAlignment = Enum.TextXAlignment.Left,
-        LayoutOrder = 7,
+        LayoutOrder = 5,
         ZIndex = 7,
-    }, AISettingsScroll)
+    }, ConnectionSection)
 
     SettingsView:GetPropertyChangedSignal("Visible"):Connect(function()
         if not SettingsView.Visible and closeProviderDropdown then closeProviderDropdown(false) end
